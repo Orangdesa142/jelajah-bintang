@@ -707,7 +707,7 @@ export function drawHUD(ctx, view) {
   ctx.stroke();
   if (unc > 0) {
     text(ctx, `⚠ BELUM DIAMANKAN: ${unc} kristal`, 955, 34, 19, '#fff7ed', 'center', '800');
-    text(ctx, `Nilai ${uncVal} 💰 — bisa HILANG! Pulang ke markas!`, 955, 62, 14, '#ffedd5', 'center', '700');
+    text(ctx, `Nilai ${uncVal} 💰 — bisa HILANG!`, 955, 62, 14, '#ffedd5', 'center', '700');
     text(ctx, 'Pulang = kristal jadi AMAN', 955, 86, 13, '#ffedd5', 'center');
   } else {
     text(ctx, '✓ Tidak ada kristal belum diamankan', 955, 44, 16, '#bbf7d0', 'center', '800');
