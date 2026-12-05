@@ -147,6 +147,10 @@ export function loadGame() {
     if (!Array.isArray(data.unsecured) || data.unsecured.length !== 5) data.unsecured = [0, 0, 0, 0, 0];
     if (!data.stats || typeof data.stats !== 'object') data.stats = newGame().stats;
     if (!Array.isArray(data.log)) data.log = [];
+    // Jaga level tetap 1..5 supaya lookup jangkauan tidak pernah undefined
+    // (save rusak/editan tangan tidak boleh mengunci game).
+    if (typeof data.radarLevel !== 'number' || data.radarLevel < 1 || data.radarLevel > 5) data.radarLevel = 1;
+    if (typeof data.shipLevel !== 'number' || data.shipLevel < 1 || data.shipLevel > 5) data.shipLevel = 1;
     return data;
   } catch (err) {
     return null;
