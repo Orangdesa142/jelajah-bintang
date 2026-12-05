@@ -851,7 +851,7 @@ export function drawHUD(ctx, view) {
     text(ctx, 'Nilai ' + nilai + ' 💰 — bisa HILANG!', 806, 66, 15, '#ffffff', 'left');
     text(ctx, 'Pulang = kristal jadi AMAN', 806, 90, 15, '#ffffff', 'left');
   } else {
-    text(ctx, '✓ Tidak ada kristal belum diamankan', 806, 42, 16, '#ffffff', 'left', 'bold');
+    text(ctx, aman > 0 ? '✓ Semua kristal sudah aman' : '✓ Belum ada kristal yang diamankan', 806, 42, 16, '#ffffff', 'left', 'bold');
     text(ctx, 'Tambang di planet untuk mengisi kargo', 806, 72, 14, '#e8ecff', 'left');
   }
 

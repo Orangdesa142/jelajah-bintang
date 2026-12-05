@@ -638,8 +638,13 @@ function fitCanvas() {
   const skala = Math.min(window.innerWidth / VIEW_W, window.innerHeight / VIEW_H);
   canvas.style.width = Math.floor(VIEW_W * skala) + 'px';
   canvas.style.height = Math.floor(VIEW_H * skala) + 'px';
+  // Game ini landscape: kalau HP tegak (portrait), tampilkan ajakan miringkan HP
+  // supaya game tidak jadi strip kecil di tengah layar.
+  const rp = document.getElementById('rotate-prompt');
+  if (rp) rp.style.display = window.innerHeight > window.innerWidth ? 'flex' : 'none';
 }
 window.addEventListener('resize', fitCanvas);
+window.addEventListener('orientationchange', fitCanvas);
 fitCanvas();
 
 // ---------- Mode screenshot ----------
