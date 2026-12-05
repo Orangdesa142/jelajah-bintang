@@ -18,6 +18,8 @@ var JR_CONFIG = {
   BOOST_MULT: 1.7,        // kecepatan maks BOOST = 476 px/s
   ROT_SPEED: 200,         // derajat/detik
   DRAG: 0.35,             // /detik saat tidak thrust
+  BRAKE_DRAG: 4.0,        // /detik saat REM ditahan (berhenti ~0,5-1 dtk dari kec. penuh)
+  BRAKE_STOP_SPEED: 5,    // px/s — di bawah ini saat REM, kecepatan dijepit ke 0
   ENERGY_THRUST: 4,       // /detik
   ENERGY_BOOST: 10,       // /detik
   ENERGY_IDLE: 0.5,       // /detik

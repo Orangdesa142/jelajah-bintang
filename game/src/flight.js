@@ -50,17 +50,31 @@ function updateShip(dt) {
   if (input.joyActive) rotDir += input.joyX; // joystick: miring = rotasi
   if (rotDir !== 0) rotate(ship, rotDir, dt);
 
-  // --- Thrust dari keyboard / joystick / tombol DORONG ---
-  var wantThrust = input.thrust || input.boost || (input.joyActive && input.joyY < -0.35);
-  if (wantThrust && st.energy > 0) {
+  // --- Thrust dari keyboard / tombol DORONG (joystick tidak lagi memberi thrust, §2) ---
+  // REM menang atas DORONG: saat rem aktif, thrust() tidak dipanggil sama sekali.
+  var wantThrust = input.thrust || input.boost;
+  if (wantThrust && st.energy > 0 && !input.brake) {
     thrust(ship, dt, boosting);
   }
 
   // --- Drag / inersia: meluncur pelan lalu berhenti saat tidak thrust ---
+  // REM: drag kuat menggantikan drag biasa (bukan ditambah); tidak menghabiskan
+  // energi dan tidak menyalakan api thruster (ship.thrusting tetap false).
   var dragK = 1;
-  if (!ship.thrusting) dragK = Math.max(0, 1 - cfg.DRAG * dt);
+  if (!ship.thrusting) {
+    dragK = Math.max(0, 1 - (input.brake ? cfg.BRAKE_DRAG : cfg.DRAG) * dt);
+  }
   ship.vx *= dragK;
   ship.vy *= dragK;
+
+  // --- REM: jepit ke 0 supaya tidak merangkak pelan selamanya ---
+  if (input.brake) {
+    var spBrake = Math.hypot(ship.vx, ship.vy);
+    if (spBrake < cfg.BRAKE_STOP_SPEED) {
+      ship.vx = 0;
+      ship.vy = 0;
+    }
+  }
 
   // --- Batas kecepatan (normal / BOOST) ---
   var maxV = cfg.MAX_SPEED * boost(ship, boosting);

@@ -11,6 +11,7 @@
     font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #eaf6ff; }
   #game-wrap { position: relative; margin: 0 auto;
     width: min(100vw, calc(100vh * 16 / 9)); aspect-ratio: 16 / 9;
+    width: min(100vw, calc(100dvh * 16 / 9));
     background: #0a0618; overflow: hidden; }
   #game { display: block; width: 100%; height: 100%; }
 
@@ -21,12 +22,16 @@
   #radar-wrap { position: absolute; top: 10px; left: 10px; text-align: center; padding: 6px 8px; }
   #radar { width: 130px; height: 130px; display: block; }
   #radar-wrap .lbl { font-size: 11px; letter-spacing: 2px; color: #39ff88; font-weight: bold; }
-  #bars { position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
+  #bars { position: absolute; top: 0; left: 50%; transform: translateX(-50%);
     width: min(430px, 34%); text-align: center; }
-  #bars .sector-name { font-size: 12px; color: #9fd8ff; margin-bottom: 5px; font-weight: bold; }
-  .bar-row { display: flex; align-items: center; gap: 6px; margin: 3px 0; }
+  /* #hud .panel (spesifisitas lebih tinggi) menimpa padding/radius #bars,
+     jadi penipisan panel ditulis ulang di sini. */
+  #hud #bars { top: 0; padding: 4px 8px;
+    border-top-left-radius: 0; border-top-right-radius: 0; border-top: none; }
+  #bars .sector-name { font-size: 11px; color: #9fd8ff; margin-bottom: 2px; font-weight: bold; }
+  .bar-row { display: flex; align-items: center; gap: 6px; margin: 2px 0; line-height: 1.1; }
   .bar-row .tag { font-size: 11px; font-weight: bold; width: 62px; text-align: right; }
-  .bar { flex: 1; height: 16px; background: rgba(255,255,255,0.14); border-radius: 8px; overflow: hidden; }
+  .bar { flex: 1; height: 12px; background: rgba(255,255,255,0.14); border-radius: 8px; overflow: hidden; }
   .bar > div { height: 100%; border-radius: 8px; transition: width 0.15s linear; }
   #hud-hull-fill { background: #39ff88; width: 100%; }
   #hud-energy-fill { background: #2a9dff; width: 100%; }
@@ -34,26 +39,26 @@
   #stats-right { position: absolute; top: 10px; right: 10px; text-align: right; font-size: 14px;
     line-height: 1.5; font-weight: bold; min-width: 170px; text-shadow: 0 1px 3px #000; }
   #stats-right .score { color: #ffd24d; font-size: 16px; }
-  #unsecured-banner { position: absolute; top: 92px; left: 50%; transform: translateX(-50%);
+  #unsecured-banner { position: absolute; top: 62px; left: 50%; transform: translateX(-50%);
     background: rgba(60, 40, 0, 0.85); border: 1px solid #ffb14d; color: #ffe1a8;
     padding: 6px 14px; border-radius: 8px; font-weight: bold; font-size: 14px; display: none; }
   #unsecured-banner.urgent { animation: blink 0.7s steps(2) infinite; border-color: #ff5d5d; color: #ffb3b3; }
   @keyframes blink { 50% { opacity: 0.45; } }
-  #toast { position: absolute; top: 130px; left: 50%; transform: translateX(-50%);
+  #toast { position: absolute; top: 104px; left: 50%; transform: translateX(-50%);
     background: rgba(5, 10, 30, 0.88); border: 1px solid #39ff88; color: #c8ffd9;
     padding: 8px 18px; border-radius: 8px; font-weight: bold; font-size: 15px; display: none;
     max-width: 80%; text-align: center; }
-  #hint-desktop { position: absolute; bottom: 12px; right: 220px; font-size: 12px; color: #9fd8ff;
+  #hint-desktop { position: absolute; bottom: 16px; right: 340px; font-size: 12px; color: #9fd8ff;
     background: rgba(5,10,30,0.6); padding: 4px 8px; border-radius: 6px; }
 
   /* ============ Kontrol sentuh ============ */
   #touch-controls { position: absolute; inset: 0; pointer-events: none; }
-  #joystick { position: absolute; left: 18px; bottom: 18px; width: 140px; height: 140px;
+  #joystick { position: absolute; left: 18px; bottom: 24px; width: 140px; height: 140px;
     border-radius: 50%; border: 2px solid rgba(120,220,255,0.5);
     background: rgba(10, 25, 50, 0.45); pointer-events: auto; touch-action: none; }
   #joy-knob { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px;
     border-radius: 50%; background: rgba(120,220,255,0.55); border: 2px solid #9fd8ff; }
-  #joy-label { position: absolute; left: 18px; bottom: 164px; font-size: 11px; color: #9fd8ff; }
+  #joy-label { position: absolute; left: 18px; bottom: 170px; font-size: 11px; color: #9fd8ff; }
   .touch-btn { position: absolute; pointer-events: auto; touch-action: none; user-select: none;
     border-radius: 50%; border: 2px solid; font-weight: bold; color: #fff; cursor: pointer;
     display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -64,6 +69,8 @@
   #btn-ping.cooling { opacity: 0.55; }
   #btn-thrust { right: 22px; bottom: 24px; width: 96px; height: 96px; font-size: 15px;
     background: rgba(20, 60, 140, 0.75); border-color: #4da6ff; }
+  #btn-brake { right: 234px; bottom: 24px; width: 92px; height: 92px; font-size: 15px;
+    background: rgba(220, 50, 30, 0.85); border: 2px solid #ff7043; }
   #btn-pause { position: absolute; right: 10px; top: 148px; width: 36px; height: 36px; font-size: 18px; border-radius: 10px;
     background: rgba(5,10,30,0.7); border: 1px solid rgba(120,220,255,0.4); color: #eaf6ff;
     pointer-events: auto; cursor: pointer; }
@@ -166,24 +173,27 @@
     #radar { width: 90px; height: 90px; }
     #hud #radar-wrap { padding: 4px 5px; }
     #radar-wrap .lbl { font-size: 9px; letter-spacing: 1px; }
-    #hud #bars { width: 280px; padding: 4px 8px; }
-    #bars .sector-name { font-size: 10px; margin-bottom: 2px; line-height: 1.2; }
-    .bar-row { margin: 2px 0; line-height: 1.2; }
+    #hud #bars { width: 280px; top: 0; padding: 2px 6px;
+      border-top-left-radius: 0; border-top-right-radius: 0; border-top: none; }
+    #bars .sector-name { font-size: 9px; margin-bottom: 1px; line-height: 1.2; }
+    .bar-row { margin: 1px 0; line-height: 1.1; }
     .bar-row .tag { font-size: 9px; width: 48px; }
-    .bar { height: 10px; }
+    .bar { height: 8px; }
     .bar-row .num { font-size: 10px; width: 30px; }
     #stats-right { font-size: 10px; line-height: 1.35; min-width: 120px; padding: 2px 4px; }
     #stats-right .score { font-size: 12px; }
-    #unsecured-banner { top: 64px; font-size: 11px; padding: 4px 10px; }
-    #toast { top: 112px; font-size: 11px; padding: 5px 12px; }
+    #unsecured-banner { top: 45px; font-size: 11px; padding: 4px 10px; }
+    #toast { top: 97px; font-size: 11px; padding: 5px 12px; }
     #btn-pause, #btn-mute { width: 28px; height: 28px; top: 90px; font-size: 14px; }
     #btn-pause { right: 10px; }
     #btn-mute { right: 44px; }
-    #joystick { width: 90px; height: 90px; left: 14px; bottom: 14px; }
+    #joystick { width: 90px; height: 90px; left: 14px; bottom: 20px; }
     #joy-knob { width: 38px; height: 38px; margin: -19px 0 0 -19px; }
-    #joy-label { bottom: 110px; left: 14px; font-size: 10px; }
-    #btn-ping { width: 64px; height: 64px; right: 94px; bottom: 16px; font-size: 12px; }
-    #btn-thrust { width: 68px; height: 68px; right: 16px; bottom: 16px; font-size: 12px; }
+    #joy-label { bottom: 116px; left: 14px; font-size: 10px; }
+    #btn-ping { width: 64px; height: 64px; right: 94px; bottom: 20px; font-size: 12px; }
+    #btn-thrust { width: 68px; height: 68px; right: 16px; bottom: 20px; font-size: 12px; }
+    #btn-brake { width: 64px; height: 64px; right: 168px; bottom: 20px; font-size: 12px;
+      background: rgba(220, 50, 30, 0.85); border: 2px solid #ff7043; }
     #hint-desktop { display: none; }
     #atlas-grid { grid-template-columns: repeat(3, 1fr); }
     .atlas-cols { grid-template-columns: 1fr; }
@@ -193,24 +203,27 @@
     #radar { width: 110px; height: 110px; }
     #hud #radar-wrap { padding: 5px 6px; }
     #radar-wrap .lbl { font-size: 10px; }
-    #hud #bars { width: 350px; padding: 6px 10px; }
-    #bars .sector-name { font-size: 11px; line-height: 1.2; }
-    .bar { height: 12px; }
-    .bar-row { line-height: 1.2; }
+    #hud #bars { width: 350px; top: 0; padding: 3px 7px;
+      border-top-left-radius: 0; border-top-right-radius: 0; border-top: none; }
+    #bars .sector-name { font-size: 10px; margin-bottom: 1px; line-height: 1.2; }
+    .bar { height: 10px; }
+    .bar-row { margin: 1px 0; line-height: 1.1; }
     .bar-row .tag { font-size: 10px; width: 54px; }
     .bar-row .num { font-size: 11px; width: 32px; }
     #stats-right { font-size: 12px; line-height: 1.4; min-width: 150px; padding: 5px 8px; }
     #stats-right .score { font-size: 14px; }
-    #unsecured-banner { top: 78px; font-size: 13px; }
-    #toast { top: 118px; font-size: 12px; }
+    #unsecured-banner { top: 52px; font-size: 13px; }
+    #toast { top: 92px; font-size: 12px; }
     #btn-pause, #btn-mute { width: 32px; height: 32px; top: 108px; }
     #btn-pause { right: 10px; }
     #btn-mute { right: 48px; }
-    #joystick { width: 110px; height: 110px; left: 16px; bottom: 16px; }
+    #joystick { width: 110px; height: 110px; left: 16px; bottom: 22px; }
     #joy-knob { width: 46px; height: 46px; margin: -23px 0 0 -23px; }
-    #joy-label { bottom: 132px; left: 16px; font-size: 11px; }
-    #btn-ping { width: 78px; height: 78px; right: 110px; bottom: 18px; font-size: 13px; }
-    #btn-thrust { width: 82px; height: 82px; right: 18px; bottom: 18px; font-size: 13px; }
+    #joy-label { bottom: 138px; left: 16px; font-size: 11px; }
+    #btn-ping { width: 78px; height: 78px; right: 110px; bottom: 22px; font-size: 13px; }
+    #btn-thrust { width: 82px; height: 82px; right: 18px; bottom: 22px; font-size: 13px; }
+    #btn-brake { width: 78px; height: 78px; right: 198px; bottom: 22px; font-size: 13px; }
+    #hint-desktop { bottom: 16px; right: 292px; }
   }
 </style>
 </head>
@@ -238,12 +251,13 @@
     </div>
     <div id="unsecured-banner"></div>
     <div id="toast"></div>
-    <div id="hint-desktop">W = DORONG · A/D = Putar · Spasi = PING · Shift = BOOST · P = Jeda</div>
+    <div id="hint-desktop">W = DORONG · A/D = Putar · Spasi = PING · Shift = BOOST · S = REM · P = Jeda</div>
     <div id="touch-controls">
       <div id="joy-label">gunakan joystick untuk berbelok</div>
       <div id="joystick"><div id="joy-knob"></div></div>
       <button class="touch-btn" id="btn-ping"><span class="ping-label">PING (15 ⚡)</span></button>
       <button class="touch-btn" id="btn-thrust">DORONG</button>
+      <button class="touch-btn" id="btn-brake">REM</button>
       <button id="btn-pause" title="Jeda (P)">II</button>
       <button id="btn-mute" title="Suara">🔊</button>
     </div>

@@ -8,13 +8,13 @@
 
 // Status input mentah — dibaca flight.js tiap frame.
 var input = {
-  thrust: false,   // W / panah atas / tombol DORONG / joystick ke depan
+  thrust: false,   // W / panah atas / tombol DORONG
   boost: false,    // Shift (tahan)
+  brake: false,    // S / panah bawah / tombol REM (tahan)
   left: false,     // A / panah kiri
   right: false,    // D / panah kanan
   joyActive: false,
   joyX: 0,         // -1..1 (miring = rotasi)
-  joyY: 0,         // -1..1 (ke depan = thrust)
 };
 
 var _keys = {};
@@ -52,10 +52,12 @@ function initInput() {
     syncKeys();
     input.thrust = false;
     input.boost = false;
+    input.brake = false;
   });
 
   // ---------- Tombol sentuh DORONG / PING / Jeda ----------
   bindHoldButton("btn-thrust", function (on) { input.thrust = on; });
+  bindHoldButton("btn-brake", function (on) { input.brake = on; });
   bindTapButton("btn-ping", function () { ping(); });
   bindTapButton("btn-pause", function () { togglePause(); });
   bindTapButton("btn-mute", function () { toggleMute(); });
@@ -73,7 +75,6 @@ function initInput() {
       var len = Math.hypot(dx, dy);
       if (len > 1) { dx /= len; dy /= len; }
       input.joyX = dx;
-      input.joyY = dy;
       input.joyActive = len > 0.25;
       // Jarak geser knob mengikuti ukuran joystick aktual (90/110/140 px):
       // radius joystick dikurangi setengah knob dikurangi 2 px, supaya knob
@@ -85,7 +86,6 @@ function initInput() {
       joyId = null;
       input.joyActive = false;
       input.joyX = 0;
-      input.joyY = 0;
       knob.style.transform = "translate(0px,0px)";
     };
     joy.addEventListener("pointerdown", function (e) {
@@ -112,6 +112,7 @@ function syncKeys() {
   input.left = !!(_keys["KeyA"] || _keys["ArrowLeft"]);
   input.right = !!(_keys["KeyD"] || _keys["ArrowRight"]);
   input.boost = !!(_keys["ShiftLeft"] || _keys["ShiftRight"]);
+  input.brake = !!(_keys["KeyS"] || _keys["ArrowDown"]);
   // Shift saja tanpa W tetap dihitung boost (dipakai flight.js bersama thrust).
 }
 
