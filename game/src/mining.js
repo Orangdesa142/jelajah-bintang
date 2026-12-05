@@ -1,61 +1,97 @@
-// Jelajah Bintang — menambang batu.
-// Tahan E di dekat batu: progres naik, beliung berayun berfase,
-// tiap pukulan kena ada hitstop singkat, lalu batu pecah jadi
-// 1 kristal BELUM DIAMANKAN.
+// Mekanik menambang + ayunan beliung.
+// Pemain menahan tombol aksi (E) di dekat batu: beliung berayun dalam
+// siklus, tiap ayunan memberi hitstop singkat, dan setelah 1400 ms
+// batu berhasil ditambang.
 
-// Fase ayunan beliung (ms): angkat, tebas, kena, pulih.
-export const SWING_PHASES = [180, 50, 120, 200];
+// Fase ayunan beliung dalam milidetik (total satu siklus = 550 ms).
+export const SWING_RAISE_MS = 180; // angkat beliung
+export const SWING_SLASH_MS = 50;  // tebas ke bawah
+export const SWING_HIT_MS = 120;   // kena batu
+export const SWING_RECOVER_MS = 200; // pulih ke posisi awal
+export const SWING_CYCLE_MS =
+  SWING_RAISE_MS + SWING_SLASH_MS + SWING_HIT_MS + SWING_RECOVER_MS;
+
+// Beku sesaat tiap pukulan kena (ms).
 export const HITSTOP_MS = 70;
-export const MINE_TIME_MS = 1400; // tahan E selama ini untuk 1 batu
+// Waktu menahan aksi untuk menambang satu batu (ms).
+export const MINE_TIME_MS = 1400;
 
-export function createMiner() {
+// Buat objek miner baru.
+export function newMiner() {
   return {
-    target: null, // batu yang sedang ditambang
-    progress: 0, // 0..1
-    swingT: 0, // waktu dalam siklus ayunan
-    hitstop: 0, // ms tersisa beku sesaat
-    swingCount: 0,
+    target: null,   // batu yang sedang ditambang / null
+    progress: 0,    // 0..1
+    swingT: 0,      // waktu dalam siklus ayunan (ms)
+    hitstop: 0,     // ms hitstop tersisa
+    swingCount: 0,  // jumlah ayunan yang sudah dilakukan
   };
 }
 
-// Cari batu terdekat yang masih bisa ditambang dalam jangkauan.
+// Alias nama spesifikasi (dipakai main.js).
+export const createMiner = newMiner;
+
+// Batu terdekat yang belum ditambang dalam jangkauan reach dari (x, y),
+// atau null bila tidak ada.
 export function nearestRock(rocks, x, y, reach) {
-  let best = null;
-  let bestD = reach;
-  for (const r of rocks) {
-    if (r.mined) continue;
-    const dx = r.x - x;
-    const dy = r.y - y;
+  let dekat = null;
+  let jarakTerdekat = Infinity;
+  for (const batu of rocks) {
+    if (batu.mined) continue;
+    const dx = batu.x - x;
+    const dy = batu.y - y;
     const d = Math.sqrt(dx * dx + dy * dy);
-    if (d < bestD) { bestD = d; best = r; }
+    if (d <= reach && d < jarakTerdekat) {
+      jarakTerdekat = d;
+      dekat = batu;
+    }
   }
-  return best;
+  return dekat;
 }
 
-// Satu langkah update menambang. Kembalikan kejadian ('hit' | 'done' | null).
+// Majukan logika menambang satu frame.
+// miner: objek miner; dt: detik; holding: apakah aksi ditahan;
+// rock: batu target (atau null); onEvent: dipanggil dengan 'hit' tiap
+// ayunan baru dan 'done' saat batu selesai ditambang.
+// Kembalikan 'done' bila batu selesai, selain itu null.
 export function updateMining(miner, dt, holding, rock, onEvent) {
+  const dtMs = dt * 1000;
+
+  // Hitstop: beku sesaat, kurangi dan jangan lakukan apa-apa.
   if (miner.hitstop > 0) {
-    miner.hitstop -= dt * 1000;
+    miner.hitstop -= dtMs;
+    if (miner.hitstop < 0) miner.hitstop = 0;
     return null;
   }
-  if (!holding || !rock) {
+
+  // Tidak menahan aksi, tidak ada batu, atau batu sudah ditambang:
+  // reset semuanya.
+  if (!holding || !rock || rock.mined) {
     miner.target = null;
     miner.progress = 0;
     miner.swingT = 0;
     return null;
   }
-  miner.target = rock;
-  const cycle = SWING_PHASES[0] + SWING_PHASES[1] + SWING_PHASES[2] + SWING_PHASES[3];
-  const before = Math.floor(miner.swingT / cycle);
-  miner.swingT += dt * 1000;
-  const after = Math.floor(miner.swingT / cycle);
-  miner.progress += (dt * 1000) / MINE_TIME_MS;
-  // Pukulan "kena" terjadi tiap awal siklus baru.
-  if (after > before) {
+
+  // Ganti target bila batu yang ditambang berubah.
+  if (miner.target !== rock) {
+    miner.target = rock;
+    miner.progress = 0;
+    miner.swingT = 0;
+  }
+
+  const sebelum = miner.swingT;
+  miner.swingT += dtMs;
+  miner.progress += dtMs / MINE_TIME_MS;
+
+  // Tiap awal siklus ayunan baru: hitstop + hitung ayunan + beri tahu.
+  if (Math.floor(miner.swingT / SWING_CYCLE_MS) > Math.floor(sebelum / SWING_CYCLE_MS)) {
+    miner.swingT %= SWING_CYCLE_MS;
     miner.hitstop = HITSTOP_MS;
     miner.swingCount += 1;
     if (onEvent) onEvent('hit');
   }
+
+  // Batu selesai ditambang.
   if (miner.progress >= 1) {
     rock.mined = true;
     miner.target = null;
@@ -67,12 +103,25 @@ export function updateMining(miner, dt, holding, rock, onEvent) {
   return null;
 }
 
-// Sudut lengan beliung dari waktu ayunan (untuk render bone rig).
+// Sudut lengan beliung dari waktu ayunan (radian).
+// Fase angkat: -0,9 naik ke -0,4; fase tebas: -0,4 naik ke 0,9;
+// fase kena: tahan 0,9; fase pulih: 0,9 turun ke -0,9.
 export function swingAngle(miner) {
-  const [lift, slash, hit, recover] = SWING_PHASES;
-  const t = miner.swingT % (lift + slash + hit + recover);
-  if (t < lift) return -0.9 + (t / lift) * 0.5; // angkat ke belakang
-  if (t < lift + slash) return -0.4 + ((t - lift) / slash) * 1.3; // tebas ke bawah
-  if (t < lift + slash + hit) return 0.9; // kena, tahan sebentar
-  return 0.9 - ((t - lift - slash - hit) / recover) * 1.8; // pulih
+  const t = miner.swingT % SWING_CYCLE_MS;
+  if (t < SWING_RAISE_MS) {
+    // Angkat: -0,9 -> -0,4.
+    return -0.9 + 0.5 * (t / SWING_RAISE_MS);
+  }
+  if (t < SWING_RAISE_MS + SWING_SLASH_MS) {
+    // Tebas: -0,4 -> 0,9.
+    const f = (t - SWING_RAISE_MS) / SWING_SLASH_MS;
+    return -0.4 + 1.3 * f;
+  }
+  if (t < SWING_RAISE_MS + SWING_SLASH_MS + SWING_HIT_MS) {
+    // Kena: tahan di 0,9.
+    return 0.9;
+  }
+  // Pulih: 0,9 -> -0,9.
+  const f = (t - SWING_RAISE_MS - SWING_SLASH_MS - SWING_HIT_MS) / SWING_RECOVER_MS;
+  return 0.9 - 1.8 * Math.min(1, f);
 }

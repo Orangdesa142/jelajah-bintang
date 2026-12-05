@@ -20,6 +20,7 @@ const types: Record<string, string> = {
   '.jpeg': 'image/jpeg',
   '.svg': 'image/svg+xml',
   '.wav': 'audio/wav',
+  '.mp3': 'audio/mpeg',
 };
 
 function pickPort(): number {

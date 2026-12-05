@@ -1,22 +1,29 @@
-// Jelajah Bintang — seluruh keadaan permainan dalam satu objek.
-// Disimpan ke localStorage tiap ada perubahan penting, supaya
-// pemain bisa lanjut lagi setelah menutup tab.
+// state.js — Bentuk state game + fungsi-fungsi yang mengolahnya.
+// State adalah satu objek polos supaya mudah disimpan ke localStorage
+// dan dipulihkan lagi. Semua angka kristal disimpan per tier (indeks
+// 0..4, sama dengan ROCK_TIERS di config.js).
 
-import { START, PLANETS, FUEL_TANK_BY_LEVEL, HULL_MAX_BY_LEVEL } from './config.js';
+import {
+  PLANETS, SHIP_FUEL, SHIP_HULL, SAVE_KEY,
+  START_CREDITS, START_FUEL, START_HULL,
+  START_RADAR_LEVEL, START_SHIP_LEVEL,
+} from './config.js';
 
-const SAVE_KEY = 'jelajah-bintang-save-v1';
-
+// Buat state baru untuk permainan dari awal.
 export function newGame() {
   return {
-    credits: START.credits,
-    fuel: START.fuel,
-    hull: START.hull,
-    radarLevel: START.radarLevel,
-    shipLevel: START.shipLevel,
-    discovered: ['verdial', 'pyro'], // planet yang sudah diketahui
-    visited: [], // id planet yang pernah didarati
-    // Kristal hasil tambang: aman = sudah di markas, belum = masih di kapal.
-    safe: [0, 0, 0, 0, 0], // per tingkat kelangkaan 0..4
+    credits: START_CREDITS,
+    fuel: START_FUEL,
+    hull: START_HULL,
+    radarLevel: START_RADAR_LEVEL,
+    shipLevel: START_SHIP_LEVEL,
+    // Hanya planet terdekat yang diketahui sejak awal, supaya pindai
+    // pertama (Radar lv1, jangkauan 2) selalu menemukan planet baru (Pyro).
+    discovered: ['verdial'],
+    visited: [],
+    // Kristal AMAN per tier (sudah sampai markas).
+    safe: [0, 0, 0, 0, 0],
+    // Kristal BELUM DIAMANKAN per tier (masih di kargo, bisa hilang).
     unsecured: [0, 0, 0, 0, 0],
     stats: {
       mined: 0,
@@ -32,47 +39,59 @@ export function newGame() {
       playSeconds: 0,
       starCoreSecured: false,
     },
-    medals: {}, // id medali -> true
-    missions: {}, // id misi sampingan -> progres angka
-    missionDone: {}, // id misi sampingan -> true
-    log: [], // string kejadian terakhir, paling baru di depan
+    medals: {},
+    missions: {},
+    missionDone: {},
+    // Log kejadian, terbaru di depan, maksimal 5 baris.
+    log: [],
     won: false,
-    fastWalk: false, // Panel Uji: jalan cepat
+    fastWalk: false,
     muted: false,
     startedAt: Date.now(),
   };
 }
 
+// Tangki BBM maksimum sesuai level kapal.
 export function fuelMax(state) {
-  return FUEL_TANK_BY_LEVEL[state.shipLevel] || 100;
+  const level = Math.max(1, Math.min(SHIP_FUEL.length, state.shipLevel));
+  return SHIP_FUEL[level - 1];
 }
 
+// Hull maksimum sesuai level kapal.
 export function hullMax(state) {
-  return HULL_MAX_BY_LEVEL[state.shipLevel] || 100;
+  const level = Math.max(1, Math.min(SHIP_HULL.length, state.shipLevel));
+  return SHIP_HULL[level - 1];
 }
 
+// Jumlah total kristal yang BELUM DIAMANKAN.
 export function unsecuredCount(state) {
-  let n = 0;
-  for (const c of state.unsecured) n += c;
-  return n;
+  let total = 0;
+  for (const n of state.unsecured) total += n;
+  return total;
 }
 
+// Total nilai jual kristal BELUM DIAMANKAN (tiers = array ROCK_TIERS).
 export function unsecuredValue(state, tiers) {
-  let v = 0;
-  for (let i = 0; i < state.unsecured.length; i++) v += state.unsecured[i] * tiers[i].value;
-  return v;
+  let total = 0;
+  for (let i = 0; i < state.unsecured.length; i += 1) {
+    const tier = tiers[i];
+    if (tier) total += state.unsecured[i] * tier.price;
+  }
+  return total;
 }
 
+// Jumlah total kristal AMAN.
 export function safeCount(state) {
-  let n = 0;
-  for (const c of state.safe) n += c;
-  return n;
+  let total = 0;
+  for (const n of state.safe) total += n;
+  return total;
 }
 
-// Pindahkan semua kristal BELUM DIAMANKAN jadi AMAN (saat mendarat di markas).
+// Pindahkan SEMUA kristal belum diamankan menjadi AMAN.
+// Kembalikan jumlah kristal yang dipindahkan.
 export function secureAll(state) {
   let moved = 0;
-  for (let i = 0; i < state.unsecured.length; i++) {
+  for (let i = 0; i < state.unsecured.length; i += 1) {
     moved += state.unsecured[i];
     state.safe[i] += state.unsecured[i];
     state.unsecured[i] = 0;
@@ -81,10 +100,11 @@ export function secureAll(state) {
   return moved;
 }
 
-// Semua kristal BELUM DIAMANKAN hilang (kapal rusak / BBM habis).
+// NOL-kan semua kristal belum diamankan (hilang selamanya).
+// Kembalikan jumlah kristal yang hilang.
 export function loseAllUnsecured(state) {
   let lost = 0;
-  for (let i = 0; i < state.unsecured.length; i++) {
+  for (let i = 0; i < state.unsecured.length; i += 1) {
     lost += state.unsecured[i];
     state.unsecured[i] = 0;
   }
@@ -92,35 +112,52 @@ export function loseAllUnsecured(state) {
   return lost;
 }
 
+// Cari objek planet berdasarkan id (atau undefined bila tidak ada).
 export function planetById(id) {
   return PLANETS.find((p) => p.id === id);
 }
 
-export function addLog(state, text) {
-  state.log.unshift(text);
+// Masukkan teks ke depan log, potong jadi maksimal 5 baris.
+export function addLog(state, teks) {
+  state.log.unshift(teks);
   if (state.log.length > 5) state.log.length = 5;
 }
 
+// Simpan state ke localStorage. Bila gagal, game tetap jalan.
 export function saveGame(state) {
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify(state));
-  } catch (e) {
-    // Penyimpanan penuh / mode privat: game tetap jalan tanpa save.
+  } catch (err) {
+    // Penyimpanan penuh atau tidak tersedia — abaikan saja.
   }
 }
 
+// Baca save dari localStorage. Kembalikan null bila tidak ada, rusak,
+// atau credits bukan angka. Array yang rusak diperbaiki ke nilai aman
+// supaya save lama yang sebagian cacat tidak mematikan game.
 export function loadGame() {
   try {
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed.credits !== 'number') return null;
-    return parsed;
-  } catch (e) {
+    const data = JSON.parse(raw);
+    if (!data || typeof data.credits !== 'number') return null;
+    if (!Array.isArray(data.discovered)) data.discovered = ['verdial'];
+    if (!Array.isArray(data.visited)) data.visited = [];
+    if (!Array.isArray(data.safe) || data.safe.length !== 5) data.safe = [0, 0, 0, 0, 0];
+    if (!Array.isArray(data.unsecured) || data.unsecured.length !== 5) data.unsecured = [0, 0, 0, 0, 0];
+    if (!data.stats || typeof data.stats !== 'object') data.stats = newGame().stats;
+    if (!Array.isArray(data.log)) data.log = [];
+    return data;
+  } catch (err) {
     return null;
   }
 }
 
+// Hapus save dari localStorage.
 export function clearSave() {
-  try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* abaikan */ }
+  try {
+    localStorage.removeItem(SAVE_KEY);
+  } catch (err) {
+    // Abaikan bila gagal.
+  }
 }

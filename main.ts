@@ -1,24 +1,16 @@
-// Jelajah Bintang — program entry bounty make.fun.
-// Menyalin game/ + screenshots/ ke direktori output, lalu menulis
-// dossier.json dengan buildDossier dari vendor/makefun-game.ts.
-// Node stdlib saja; tanpa jaringan; tanpa dependensi.
+// main.ts — Entrypoint penyiapan entri "Jelajah Bintang" untuk make.fun.
+// Program Node (stdlib saja): salin isi game/ dan screenshots/ dari
+// repo ke direktori output, lalu tulis dossier.json dari buildDossier
+// (vendor/makefun-game.ts). Direktori repo = folder tempat main.ts ini
+// berada. Jangan ubah vendor/makefun-game.ts.
 
-import { cp, mkdir, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildDossier } from './vendor/makefun-game.ts';
+import { buildDossier, type DossierCaps } from './vendor/makefun-game.ts';
 
-// Direktori repo ini (tempat main.ts berada).
-const repoRoot = resolve(fileURLToPath(new URL('.', import.meta.url)));
-
-// Tujuan penulisan: MAKEFUN_OUTPUT_DIR di luar grader, /output di grader.
-function outputDir(): string {
-  const env = process.env.MAKEFUN_OUTPUT_DIR;
-  return resolve(env && env.trim() !== '' ? env : '/output');
-}
-
-// Batas dossier sesuai kontrak bounty (lihat RULES.txt di kit).
-const dossierCaps = {
+// Batas dossier sesuai aturan bounty (Bagian 14 spesifikasi).
+const CAPS: DossierCaps = {
   text_max_bytes: 163840,
   screenshots: { max: 4, max_bytes: 262144 },
   game_max_files: 993,
@@ -26,22 +18,35 @@ const dossierCaps = {
   game_path_max_bytes: 1000,
 };
 
-async function main(): Promise<void> {
-  const out = outputDir();
-  await mkdir(out, { recursive: true });
+function main(): void {
+  // Direktori repo = folder tempat file main.ts ini berada.
+  const repoDir = dirname(fileURLToPath(import.meta.url));
+  // Direktori output dari env, atau /output bila tidak disetel.
+  const outDir = process.env.MAKEFUN_OUTPUT_DIR || '/output';
 
-  // 1) Salin isi game/ dan screenshots/ ke output.
-  await cp(join(repoRoot, 'game'), join(out, 'game'), { recursive: true });
-  await cp(join(repoRoot, 'screenshots'), join(out, 'screenshots'), { recursive: true });
+  // Siapkan direktori output.
+  mkdirSync(outDir, { recursive: true });
 
-  // 2) Tulis dossier.json persis seperti yang ditulis buildDossier.
-  const dossier = buildDossier(out, dossierCaps);
-  await writeFile(join(out, 'dossier.json'), dossier);
+  // Salin isi game/ dan screenshots/ dari repo ke output.
+  for (const nama of ['game', 'screenshots']) {
+    const sumber = join(repoDir, nama);
+    const tujuan = join(outDir, nama);
+    if (!existsSync(sumber)) {
+      throw new Error(`Direktori sumber tidak ada: ${sumber}`);
+    }
+    cpSync(sumber, tujuan, { recursive: true });
+  }
 
-  console.log(`Jelajah Bintang disiapkan di ${out}`);
+  // Bangun dossier dari direktori output, lalu tulis dossier.json.
+  const dossier = buildDossier(outDir, CAPS);
+  writeFileSync(join(outDir, 'dossier.json'), dossier);
+
+  console.log(`Jelajah Bintang disiapkan di ${outDir}`);
 }
 
-main().catch((err) => {
+try {
+  main();
+} catch (err) {
   console.error(err);
   process.exit(1);
-});
+}
