@@ -1,130 +1,177 @@
-// config.js — Satu-satunya tempat data dunia Jelajah Bintang v3.
-// Semua angka & daftar (planet, tier batu, medali, misi, bangunan, level)
-// tinggal di sini supaya modul lain hanya membaca, bukan mengarang angka.
-// Komentar Bahasa Indonesia. Game 100% offline: tidak ada URL di file ini.
+// ============================================================================
+// JELAJAH RADAR v4 — config.js
+// Konstanta + data sektor/planet/misi/medali (sesuai v4-design.md §5, §7–§10).
+// Vanilla JS, tanpa library / CDN. Semua path relatif di dalam game/.
+// ============================================================================
+"use strict";
 
-// Ukuran tampilan logis (canvas 1280x720, diskalakan oleh fitCanvas).
-export const VIEW_W = 1280;
-export const VIEW_H = 720;
+var JR_CONFIG = {
+  // View / dunia
+  VIEW_W: 1280,
+  VIEW_H: 720,
+  WORLD_W: 2800,
+  WORLD_H: 2000,
 
-// Kunci penyimpanan di localStorage (versi 3 — save lama tidak dibaca).
-export const SAVE_KEY = 'jelajah-bintang-save-v3';
+  // Fisika terbang (§5)
+  THRUST_ACCEL: 240,      // px/s^2
+  MAX_SPEED: 280,         // px/s
+  BOOST_MULT: 1.7,        // kecepatan maks BOOST = 476 px/s
+  ROT_SPEED: 200,         // derajat/detik
+  DRAG: 0.35,             // /detik saat tidak thrust
+  ENERGY_THRUST: 4,       // /detik
+  ENERGY_BOOST: 10,       // /detik
+  ENERGY_IDLE: 0.5,       // /detik
+  EDGE_BOUNCE: 0.8,       // pantulan tepi sektor
 
-// --- Kondisi awal pemain baru ---------------------------------------------
-export const START_CREDITS = 100;
-export const START_FUEL = 100;
-export const START_HULL = 100;
-export const START_RADAR_LEVEL = 1;
-export const START_SHIP_LEVEL = 1;
-export const MAX_LEVEL = 5;
+  // Radar PING (§7)
+  PING_COST: 15,          // energi
+  PING_COOLDOWN: 1.5,     // detik
+  PING_RADIUS: 500,       // px dari pesawat
+  PING_MAP_SCORE: 100,    // skor per planet terpetakan
+  CRYSTALS_PER_PLANET: 12,
 
-// --- Ekonomi ---------------------------------------------------------------
-export const SCAN_BASE_COST = 40; // biaya dasar pindai radar
-export const SCAN_COST_PER_LEVEL = 20; // tambahan biaya per level radar
-export const FUEL_PRICE = 5; // kredit per unit BBM
-export const RADAR_UPGRADE_COST = 150; // dikali level radar saat ini
-export const SHIP_UPGRADE_COST = 200; // dikali level kapal saat ini
+  // Asteroid & tabrakan (§8)
+  ASTEROID_SPEED_MIN: 40,
+  ASTEROID_SPEED_MAX: 90,
+  ASTEROID_ROT_MIN: 10,   // derajat/detik
+  ASTEROID_ROT_MAX: 60,
+  DMG_GREY: 12,
+  DMG_BROWN: 18,
+  DMG_DEBRIS: 8,
+  KNOCKBACK: 120,         // px/s
+  SHAKE_TIME: 0.25,       // detik
+  INVULN_TIME: 1.0,       // detik setelah tabrakan
+  NEAR_MISS_DIST: 60,     // px di luar radius gabungan
+  NEAR_MISS_SCORE: 5,
+  RADIATION_DRAIN: 3,     // energi/detik di zona badai (S4)
+  ENERGY_CELL_AMOUNT: 30,
+  ENERGY_CELLS_PER_SECTOR: 4,
 
-// BBM yang dibutuhkan untuk SATU arah perjalanan, per satuan jarak planet.
-export const FUEL_PER_DISTANCE = 10;
-// Lama satu arah penerbangan, dalam detik (konsisten untuk semua jarak).
-export const FLIGHT_SECONDS = 6;
+  // Markas
+  BASE_RADIUS: 70,
 
-// --- 10 planet, diurutkan dari yang terdekat -------------------------------
-export const PLANETS = [
-  { id: 'verdia', name: 'Verdia', theme: 'Hutan lebat', distance: 1, resources: 'Batu Besi · Kuarsa Hijau', hazard: 'Tanaman berduri', hazardName: 'Tanaman Berduri', color: '#3fae5a', bg: 'bg-verdia.jpg', quartzColor: '#7fe08a' },
-  { id: 'pyro', name: 'Pyro', theme: 'Gurun lava', distance: 2, resources: 'Batu Besi · Kuarsa Merah', hazard: 'Semburan lava', hazardName: 'Semburan Lava', color: '#e8642a', bg: 'bg-pyro.jpg', quartzColor: '#ff7a5c' },
-  { id: 'kryos', name: 'Kryos', theme: 'Es abadi', distance: 3, resources: 'Kuarsa Biru · Es Kristal', hazard: 'Badai salju', hazardName: 'Badai Salju', color: '#7ec8f0', bg: 'bg-kryos.jpg', quartzColor: '#8fd4ff' },
-  { id: 'umbra', name: 'Umbra', theme: 'Lembah kristal', distance: 4, resources: 'Kuarsa Ungu', hazard: 'Kristal tajam', hazardName: 'Kristal Tajam', color: '#a55eea', bg: 'bg-umbra.jpg', quartzColor: '#c78bfa' },
-  { id: 'aquaria', name: 'Aquaria', theme: 'Lautan dangkal', distance: 5, resources: 'Mutiara Air · Kuarsa Biru', hazard: 'Ombak besar', hazardName: 'Ombak Besar', color: '#2ab7ca', bg: 'bg-aquaria.jpg', quartzColor: '#6fd8e8' },
-  { id: 'ferrum', name: 'Ferrum', theme: 'Padang magnet', distance: 6, resources: 'Bijih Magnet', hazard: 'Badai magnet', hazardName: 'Badai Magnet', color: '#8d9bb5', bg: 'bg-ferrum.jpg', quartzColor: '#b9c4d6' },
-  { id: 'mycelia', name: 'Mycelia', theme: 'Dunia jamur raksasa', distance: 7, resources: 'Spora Bercahaya', hazard: 'Spora beracun', hazardName: 'Spora Beracun', color: '#e06ba8', bg: 'bg-mycelia.jpg', quartzColor: '#f28cc0' },
-  { id: 'aurelia', name: 'Aurelia', theme: 'Planet bercincin', distance: 8, resources: 'Debu Emas', hazard: 'Hujan meteor kecil', hazardName: 'Hujan Meteor', color: '#f2c14e', bg: 'bg-aurelia.jpg', quartzColor: '#ffd97a' },
-  { id: 'nexa', name: 'Nexa', theme: 'Reruntuhan kuno', distance: 9, resources: 'Artefak Kuno · Inti Bintang', hazard: 'Penjaga robot', hazardName: 'Penjaga Robot', color: '#c9a06a', bg: 'bg-nexa.jpg', quartzColor: '#e0b878' },
-  { id: 'stellara', name: 'Stellara', theme: 'Jantung nebula', distance: 10, resources: 'Inti Bintang', hazard: 'Badai energi', hazardName: 'Badai Energi', color: '#ff5e8a', bg: 'bg-stellara.jpg', quartzColor: '#ff8fb0' },
-];
+  // Kristal
+  CRYSTAL_DROP_PCT: 0.25, // 25% kristal BELUM DIAMANKAN jatuh saat tabrakan
 
-// Planet yang dihitung bertema es untuk misi sampingan "Kunjungi 3 planet
-// bertema es". Kryos jelas es; Aquaria lautan dingin dan Umbra lembah kristal
-// es ikut dihitung supaya misi ini bisa selesai (hanya Kryos saja = mustahil).
-export const ICE_PLANETS = ['kryos', 'aquaria', 'umbra'];
-
-// --- 5 tingkat kelangkaan batu (indeks 0..4) --------------------------------
-export const ROCK_TIERS = [
-  { name: 'Batu Besi', price: 10, color: '#9aa5b1', img: 'crystal-iron.png', glow: '#b8c4d0' },
-  { name: 'Kuarsa', price: 40, color: '#c78bfa', img: 'crystal-quartz.png', glow: '#d9a7ff' },
-  { name: 'Kristal Langka', price: 120, color: '#4dd0e1', img: 'crystal-rare.png', glow: '#7fe8f5' },
-  { name: 'Artefak Kuno', price: 250, color: '#f2c14e', img: 'crystal-artifact.png', glow: '#ffd97a' },
-  { name: 'Inti Bintang', price: 400, color: '#ff5e8a', img: 'crystal-starcore.png', glow: '#ff9ec0' },
-];
-
-// Waktu menambang (detik) per tier: tier 0-1 cepat, Inti Bintang paling lama.
-export const MINING_SECONDS = [1.2, 1.2, 1.8, 2.4, 3.0];
-
-// --- 12 medali ---------------------------------------------------------------
-export const MEDALS = [
-  { id: 'pemula', name: 'Penambang Pemula', desc: 'Tambang 10 batu' },
-  { id: 'kuarsa', name: 'Pemburu Kuarsa', desc: 'Tambang 100 batu' },
-  { id: 'jelajah', name: 'Penjelajah', desc: 'Kunjungi 5 planet' },
-  { id: 'kartografer', name: 'Kartografer', desc: 'Buka semua 10 planet' },
-  { id: 'intibintang', name: 'Pemburu Inti Bintang', desc: 'Dapatkan Inti Bintang pertama (misi utama)' },
-  { id: 'kaya', name: 'Pedagang Kaya', desc: 'Kumpulkan 5.000 kredit' },
-  { id: 'tangguh', name: 'Pilot Tangguh', desc: 'Pulang dengan kapal rusak' },
-  { id: 'penyelamat', name: 'Penyelamat Kristal', desc: 'Amankan 10 kristal BELUM DIAMANKAN tanpa kehilangan satu pun' },
-  { id: 'ahli', name: 'Ahli Radar', desc: 'Upgrade Radar sampai maks' },
-  { id: 'kapten', name: 'Kapten', desc: 'Upgrade Kapal sampai maks' },
-  { id: 'badai', name: 'Penakluk Badai', desc: 'Selamat dari 5 hazard planet' },
-  { id: 'legenda', name: 'Legenda Zeta', desc: 'Dapatkan semua medali di atas' },
-];
-
-// --- 4 misi sampingan ---------------------------------------------------------
-export const SIDE_MISSIONS = [
-  { id: 'jual-besi', name: 'Jual 20 Batu Besi', desc: 'Jual 20 Batu Besi di Pasar', target: 20 },
-  { id: 'planet-es', name: 'Kunjungi 3 Planet Es', desc: 'Kunjungi 3 planet bertema es', target: 3 },
-  { id: 'kuarsa-ungu', name: 'Amankan 5 Kuarsa Ungu', desc: 'Amankan 5 Kuarsa (tier Kuarsa) ke markas', target: 5 },
-  { id: 'terbang-mulus', name: 'Terbang 10x Tanpa Rusak', desc: 'Terbang 10 kali tanpa kerusakan kapal', target: 10 },
-];
-
-// --- Level: jangkauan, tangki BBM, hull maks (indeks = level - 1) --------------
-export const LEVEL = {
-  max: 5,
-  range: [2, 4, 6, 8, 10], // jarak planet terjauh per level kapal
-  fuelTank: [100, 140, 180, 230, 300], // kapasitas BBM per level kapal
-  hullMax: [100, 120, 140, 165, 200], // hull maks per level kapal
-  // Radar level L bisa menemukan planet sampai jarak L * 2.
-  radarReach: [2, 4, 6, 8, 10],
-  scanBase: SCAN_BASE_COST,
-  scanPerLevel: SCAN_COST_PER_LEVEL,
-  fuelPrice: FUEL_PRICE,
-  radarUpgradeCost: RADAR_UPGRADE_COST,
-  shipUpgradeCost: SHIP_UPGRADE_COST,
+  // Skor misi
+  MISSION_SCORE: 250,
 };
 
-// --- 4 bangunan markas ---------------------------------------------------------
-// Jalur jalan (pita dek metal) berada di Y 500..620; bangunan berdiri di atas
-// jalur, pintu di tengah bawah tiap bangunan menghadap ke jalur.
-export const WALK_MIN_X = 40;
-export const WALK_MAX_X = 1240;
-export const WALK_MIN_Y = 500;
-export const WALK_MAX_Y = 620;
+// Nilai skor kristal per tier (§9)
+var JR_TIERS = {
+  shard:    { name: "Data-Shard",    value: 10,  color: "#7dff9a" },
+  qubit:    { name: "Qubit-Crystal", value: 40,  color: "#7fd4ff" },
+  photon:   { name: "Photon-Gem",    value: 120, color: "#ffe14d" },
+  relic:    { name: "Relik Kuno",    value: 250, color: "#ff9d4d" },
+  starcore: { name: "Inti Bintang",  value: 400, color: "#ff5df2" },
+};
 
-export const BUILDINGS = [
-  { id: 'radar', name: 'RADAR', color: '#22d3ee', x: 60, y: 300, w: 260, h: 190, doorX: 190, doorY: 490, interior: 'interior-radar', icon: 'radio' },
-  { id: 'hangar', name: 'HANGGAR', color: '#facc15', x: 360, y: 300, w: 260, h: 190, doorX: 490, doorY: 490, interior: 'interior-hangar', icon: 'rocket' },
-  { id: 'market', name: 'PASAR', color: '#fb923c', x: 660, y: 300, w: 260, h: 190, doorX: 790, doorY: 490, interior: 'interior-market', icon: 'coin' },
-  { id: 'workshop', name: 'BENGKEL', color: '#ef4444', x: 960, y: 300, w: 260, h: 190, doorX: 1090, doorY: 490, interior: 'interior-workshop', icon: 'wrench' },
+// Gambar planet yang tersedia (hanya 5 file v4-assets). 15 planet dipetakan ke
+// gambar terdekat + hue-rotate berbeda supaya tiap planet tetap terasa beda.
+var JR_PLANET_IMG = {
+  verdia:  "assets/planet-verdia.jpg",
+  pyro:    "assets/planet-pyro.jpg",
+  kryos:   "assets/planet-kryos.jpg",
+  umbra:   "assets/planet-umbra.jpg",
+  aquaria: "assets/planet-aquaria.jpg",
+};
+
+// Tabel sektor & planet (§9): 5 sektor x 3 planet = 15 planet.
+var JR_SECTORS = [
+  {
+    n: 1, name: "Alpha-Grid", theme: "Sirkuit Kripto",
+    hazard: "Asteroid abu-abu lambat", asteroids: 8,
+    planets: [
+      { id: "verdian",  name: "Verdia",   img: "verdia",  hue: 0,   color: "#39ff88", tier: "shard", radius: 82 },
+      { id: "pyro",     name: "Pyro",     img: "pyro",     hue: 0,   color: "#ff6a2a", tier: "shard", radius: 78 },
+      { id: "dirga56",  name: "Dirga-56", img: "pyro",     hue: 55,  color: "#e8b34a", tier: "shard", radius: 88 },
+    ],
+  },
+  {
+    n: 2, name: "Beta-Quantum", theme: "Inti Komputasi Kuantum",
+    hazard: "Asteroid coklat berputar", asteroids: 11,
+    planets: [
+      { id: "kryos",    name: "Kryos",    img: "kryos",    hue: 0,   color: "#9fe8ff", tier: "qubit", radius: 84 },
+      { id: "aquaria",  name: "Aquaria",  img: "aquaria",  hue: 0,   color: "#2a9dff", tier: "qubit", radius: 80 },
+      { id: "ferrum",   name: "Ferrum",   img: "umbra",    hue: -40, color: "#b9c4d6", tier: "qubit", radius: 76 },
+    ],
+  },
+  {
+    n: 3, name: "Gamma-Silicon", theme: "Pabrik Mikrochip",
+    hazard: "Puing satelit tajam", asteroids: 14,
+    planets: [
+      { id: "umbra",    name: "Umbra",    img: "umbra",    hue: 0,   color: "#b06bff", tier: "photon", radius: 82 },
+      { id: "mycelia",  name: "Mycelia",  img: "verdia",  hue: 70,  color: "#8fd14f", tier: "photon", radius: 78 },
+      { id: "aurelia",  name: "Aurelia",  img: "pyro",     hue: 30,  color: "#ffd24d", tier: "photon", radius: 90 },
+    ],
+  },
+  {
+    n: 4, name: "Delta-Photon", theme: "Jaringan Serat Optik",
+    hazard: "Badai radiasi", asteroids: 17,
+    planets: [
+      { id: "vexa3",    name: "Vexa-3",   img: "kryos",    hue: 60,  color: "#4df2e8", tier: "photon", radius: 80 },
+      { id: "lumen12",  name: "Lumen-12", img: "kryos",    hue: -30, color: "#eafcff", tier: "relic",  radius: 86 },
+      { id: "kappa7",   name: "Kappa-7",  img: "umbra",    hue: 90,  color: "#ff4dd2", tier: "photon", radius: 78 },
+    ],
+  },
+  {
+    n: 5, name: "Omega-Core", theme: "Pusat Data Utama",
+    hazard: "Hujan asteroid padat", asteroids: 22,
+    planets: [
+      { id: "nexa",       name: "Nexa",        img: "umbra", hue: -70, color: "#9aa3ad", tier: "relic", radius: 84 },
+      { id: "stellara",   name: "Stellara",    img: "umbra", hue: 130, color: "#c04dff", tier: "starcore", radius: 92 },
+      { id: "zenithprime",name: "Zenith Prime",img: "pyro",  hue: 90,  color: "#ff4d4d", tier: "starcore", radius: 96 },
+    ],
+  },
 ];
 
-// Kecepatan jalan astronot (piksel/detik) — Bagian 5 spec.
-export const WALK_SPEED = 220;
-// Jarak (piksel) pemain ke pintu supaya pintu menyala & bisa dimasuki.
-export const DOOR_NEAR = 70;
+// Misi sampingan (§10.2) + misi utama
+var JR_MISSIONS = [
+  { id: "main", name: "Project Horizon", desc: "Petakan 15 planet, amankan Inti Bintang pertama, dan kembali ke Markas Zeta." },
+  { id: "s1", name: "Pelari Kilat", desc: "Petakan 1 planet < 30 detik sejak luncur, tanpa tabrakan." },
+  { id: "s2", name: "Dilema Penimbun", desc: "Bawa 50+ kristal BELUM DIAMANKAN sekaligus ke Markas Zeta." },
+  { id: "s3", name: "Penjelajah Buta", desc: "Petakan 1 planet dengan total 2 PING atau kurang sepanjang run." },
+  { id: "s4", name: "Ahli Manuver", desc: "Lewati 30 asteroid dari jarak dekat (< 60 px) tanpa tabrakan." },
+  { id: "s5", name: "Pedagang Kristal", desc: "Amankan total 200 kristal." },
+  { id: "s6", name: "Penyelamat Sempurna", desc: "Selesaikan 1 sektor penuh tanpa kehilangan satu kristal pun." },
+];
 
-// --- Kerusakan ------------------------------------------------------------------
-export const ASTEROID_DAMAGE = 15; // hull berkurang per tabrakan asteroid
-export const HAZARD_DAMAGE = 10; // hull berkurang per kena hazard planet
-export const CRASH_HULL = 40; // hull darurat setelah kapal rusak
-export const CRASH_FUEL = 20; // BBM darurat setelah kapal rusak
+// Medali (§10.3) — 12 medali
+var JR_MEDALS = [
+  { id: "scanner-pertama",   name: "Pemindai Pemula",    desc: "Petakan planet pertama." },
+  { id: "kartografer",       name: "Kartografer",        desc: "Petakan 15 planet." },
+  { id: "pemburu-inti",      name: "Pemburu Inti Bintang", desc: "Amankan Inti Bintang pertama." },
+  { id: "baron-kristal",     name: "Baron Kristal",      desc: "Amankan 100 kristal total." },
+  { id: "pedagang-kaya",     name: "Pedagang Kaya",      desc: "Amankan 500 kristal total." },
+  { id: "pilot-tangguh",     name: "Pilot Tangguh",      desc: "Pulang ke Markas Zeta dengan lambung 10% atau kurang sambil membawa kristal." },
+  { id: "penyelamat-kristal", name: "Penyelamat Kristal", desc: "Amankan 10 kristal BELUM DIAMANKAN tanpa kehilangan satu pun dalam satu run." },
+  { id: "ahli-radar",        name: "Ahli Radar",         desc: "Pakai PING 100 kali." },
+  { id: "penakluk-badai",    name: "Penakluk Badai",     desc: "Selamat dari 5 zona badai radiasi (Sektor 4)." },
+  { id: "tanpa-gores",       name: "Tanpa Gores",        desc: "Selesaikan 1 sektor tanpa tabrakan sama sekali." },
+  { id: "kapten-zeta",       name: "Kapten Zeta",        desc: "Selesaikan Sektor 1-3." },
+  { id: "legenda-zeta",      name: "Legenda Zeta",       desc: "Dapatkan semua 11 medali di atas." },
+];
 
-// --- Layar-layar game ------------------------------------------------------------
-export const SCREENS = ['title', 'base', 'interior-radar', 'interior-hangar', 'interior-market', 'interior-workshop', 'planet', 'flight', 'atlas', 'result', 'win'];
+// Daftar gambar yang dimuat (semua file lokal di dalam game/)
+var JR_IMAGE_PATHS = {
+  ship:      "assets/ship.jpg",
+  asteroid:  "assets/asteroid.jpg",
+  crystal:   "assets/crystal.jpg",
+  starfield: "assets/starfield.jpg",
+  titleHero: "assets/title-hero.jpg",
+  verdia:  JR_PLANET_IMG.verdia,
+  pyro:    JR_PLANET_IMG.pyro,
+  kryos:   JR_PLANET_IMG.kryos,
+  umbra:   JR_PLANET_IMG.umbra,
+  aquaria: JR_PLANET_IMG.aquaria,
+};
+
+// SFX lokal (semua file lokal di dalam game/)
+var JR_SFX_PATHS = {
+  ping:    "assets/sfx/ping.mp3",
+  pickup:  "assets/sfx/pickup.mp3",
+  hit:     "assets/sfx/hit.mp3",
+  win:     "assets/sfx/win.mp3",
+  lose:    "assets/sfx/lose.mp3",
+  thrust:  "assets/sfx/thrust.mp3",
+};

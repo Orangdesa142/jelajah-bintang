@@ -1,119 +1,116 @@
-// flight.js — Terbang antar planet: kapal melaju melewati hujan asteroid.
-// Pemain menggeser kapal kiri-kanan; tabrakan mengurangi hull, BBM terus
-// berkurang. Sampai bila progres penuh; hancur bila BBM habis atau hull 0.
-// Kristal BELUM DIAMANKAN hanya hilang bila hancur — penanganannya ada di
-// main.js lewat loseUnsecured(). Semua komentar Bahasa Indonesia.
+// ============================================================================
+// JELAJAH RADAR v4 — flight.js
+// Fisika terbang pesawat Astra-V: thrust / rotate / boost / updateShip.
+// Sesuai v4-design.md §5. Sudut 0 = menghadap ATAS (-Y), searah jarum jam.
+// Gambar pesawat (ship.jpg) menghadap ke atas, jadi rotate(angle) langsung pas.
+// ============================================================================
+"use strict";
 
-import { FLIGHT_SECONDS, FUEL_PER_DISTANCE, ASTEROID_DAMAGE } from './config.js';
-
-// Kecepatan kapal menyamping (piksel/detik) saat digeser pemain.
-export const SHIP_SPEED = 420;
-// Laju muncul asteroid dasar (per detik) di jarak 1; naik dengan jarak.
-export const ASTEROID_BASE_RATE = 0.9;
-// Tambahan laju asteroid per satuan jarak planet.
-export const ASTEROID_RATE_PER_DISTANCE = 0.25;
-// Kecepatan jatuh asteroid (piksel/detik), dasar + naik dengan jarak.
-export const ASTEROID_BASE_SPEED = 160;
-export const ASTEROID_SPEED_PER_DISTANCE = 22;
-
-// Mulai satu penerbangan. direction: 'out' (markas -> planet) atau
-// 'home' (planet -> markas). Mengembalikan objek flight.
-export function startFlight(state, planet, direction) {
-  const dir = direction === 'home' ? 'home' : 'out';
-  return {
-    planet,
-    direction: dir,
-    // Progres 0..1; penuh setelah FLIGHT_SECONDS detik.
-    progress: 0,
-    // Posisi kapal (x saja yang bergerak; y tetap di bawah layar).
-    // shipY = 520 agar sama dengan kapalY yang digambar render.js.
-    shipX: 640,
-    shipY: 520,
-    asteroids: [], // {x, y, r, speed, rot, rotSpeed}
-    spawnT: 0.5, // pewaktu muncul asteroid berikutnya
-    damaged: false, // true bila kapal sempat tertabrak di penerbangan ini
-    shake: 0, // sisa waktu getar layar
-    // BBM yang harus habis selama satu arah ini (konsisten dengan
-    // fuelNeeded di world.js: jarak * 10 per arah).
-    fuelBurn: (planet.distance * FUEL_PER_DISTANCE) / FLIGHT_SECONDS,
-    time: 0,
-  };
+// DORONG: percepatan ke arah hadap pesawat. Mengembalikan true bila mesin nyala.
+function thrust(ship, dt, boosting) {
+  var accel = JR_CONFIG.THRUST_ACCEL;
+  var ax = Math.sin(ship.angle) * accel;
+  var ay = -Math.cos(ship.angle) * accel;
+  ship.vx += ax * dt;
+  ship.vy += ay * dt;
+  ship.thrusting = true;
+  return true;
 }
 
-// Lanjutkan penerbangan satu frame. input = {x} arah gerak -1..1 (dari
-// keyboard atau joystick). fx (opsional) = { sfx } untuk bunyi tabrakan.
-// Mengembalikan 'arrived' bila sampai, 'crashed' bila BBM habis / hull 0,
-// atau 'flying' bila masih di perjalanan.
-export function updateFlight(dt, flight, state, input, fx) {
-  flight.time += dt;
-  flight.progress += dt / FLIGHT_SECONDS;
-  if (flight.shake > 0) flight.shake -= dt;
+// Rotasi pesawat. dir: -1 = kiri (berlawanan jarum jam), +1 = kanan.
+function rotate(ship, dir, dt) {
+  var rad = (JR_CONFIG.ROT_SPEED * Math.PI) / 180;
+  ship.angle += dir * rad * dt;
+  // Normalisasi ke [-PI, PI]
+  if (ship.angle > Math.PI) ship.angle -= 2 * Math.PI;
+  if (ship.angle < -Math.PI) ship.angle += 2 * Math.PI;
+}
 
-  // Geser kapal kiri-kanan, dijepit di dalam layar.
-  const dir = (input && typeof input.x === 'number' ? input.x : 0);
-  flight.shipX += dir * SHIP_SPEED * dt;
-  if (flight.shipX < 50) flight.shipX = 50;
-  if (flight.shipX > 1230) flight.shipX = 1230;
+// BOOST: kecepatan maks x1,7 + konsumsi energi x2,5 (diatur di updateShip).
+// Mengembalikan pengali kecepatan maks saat ini.
+function boost(ship, boosting) {
+  return boosting ? JR_CONFIG.BOOST_MULT : 1;
+}
 
-  // BBM berkurang perlahan selama terbang.
-  state.fuel -= flight.fuelBurn * dt;
-  if (state.fuel < 0) state.fuel = 0;
+// Update penuh pesawat per frame: input -> percepatan -> drag -> batas
+// kecepatan -> gerak -> pantul tepi sektor -> konsumsi energi.
+function updateShip(dt) {
+  var ship = G.ship;
+  var st = G.state;
+  var cfg = JR_CONFIG;
+  var boosting = input.boost && st.energy > 0;
 
-  // Munculkan asteroid dari atas; makin jauh planet, makin banyak & cepat.
-  flight.spawnT -= dt;
-  const rate = ASTEROID_BASE_RATE + ASTEROID_RATE_PER_DISTANCE * flight.planet.distance;
-  if (flight.spawnT <= 0) {
-    flight.spawnT = 1 / rate;
-    const speed = ASTEROID_BASE_SPEED + ASTEROID_SPEED_PER_DISTANCE * flight.planet.distance;
-    // Jangan jatuhkan asteroid tepat di atas kapal — beri celah menghindar.
-    let ax = 40 + Math.random() * 1200;
-    if (Math.abs(ax - flight.shipX) < 70) ax = Math.min(1230, Math.max(40, ax + 160));
-    flight.asteroids.push({
-      x: ax,
-      y: -50,
-      r: 22 + Math.random() * 22,
-      speed: speed * (0.8 + Math.random() * 0.4),
-      rot: Math.random() * Math.PI * 2,
-      rotSpeed: (Math.random() - 0.5) * 2,
+  ship.thrusting = false;
+  ship.boosting = boosting;
+
+  // --- Rotasi dari keyboard / joystick ---
+  var rotDir = 0;
+  if (input.left) rotDir -= 1;
+  if (input.right) rotDir += 1;
+  if (input.joyActive) rotDir += input.joyX; // joystick: miring = rotasi
+  if (rotDir !== 0) rotate(ship, rotDir, dt);
+
+  // --- Thrust dari keyboard / joystick / tombol DORONG ---
+  var wantThrust = input.thrust || input.boost || (input.joyActive && input.joyY < -0.35);
+  if (wantThrust && st.energy > 0) {
+    thrust(ship, dt, boosting);
+  }
+
+  // --- Drag / inersia: meluncur pelan lalu berhenti saat tidak thrust ---
+  var dragK = 1;
+  if (!ship.thrusting) dragK = Math.max(0, 1 - cfg.DRAG * dt);
+  ship.vx *= dragK;
+  ship.vy *= dragK;
+
+  // --- Batas kecepatan (normal / BOOST) ---
+  var maxV = cfg.MAX_SPEED * boost(ship, boosting);
+  var sp = Math.hypot(ship.vx, ship.vy);
+  if (sp > maxV) {
+    ship.vx = (ship.vx / sp) * maxV;
+    ship.vy = (ship.vy / sp) * maxV;
+  }
+
+  // --- Gerak ---
+  ship.x += ship.vx * dt;
+  ship.y += ship.vy * dt;
+
+  // --- Konsumsi energi ---
+  if (ship.thrusting) {
+    st.energy -= (boosting ? cfg.ENERGY_BOOST : cfg.ENERGY_THRUST) * dt;
+  } else {
+    st.energy -= cfg.ENERGY_IDLE * dt;
+  }
+  if (st.energy < 0) st.energy = 0;
+
+  // --- Tepi sektor: pantul lembut, tanpa damage ---
+  clampToSector(ship);
+
+  // --- Invulnerability timer ---
+  if (ship.invuln > 0) ship.invuln -= dt;
+
+  // --- Jejak partikel api thruster (efek visual saja) ---
+  if (ship.thrusting && G.particles.length < 120) {
+    var bx = ship.x - Math.sin(ship.angle) * 26;
+    var by = ship.y + Math.cos(ship.angle) * 26;
+    G.particles.push({
+      x: bx + (G.rng() - 0.5) * 10,
+      y: by + (G.rng() - 0.5) * 10,
+      vx: -Math.sin(ship.angle) * 60 + (G.rng() - 0.5) * 40,
+      vy: Math.cos(ship.angle) * 60 + (G.rng() - 0.5) * 40,
+      life: 0.35,
+      maxLife: 0.35,
+      size: boosting ? 7 : 5,
+      color: boosting ? "#7fd4ff" : "#4da6ff",
     });
   }
-
-  // Gerakkan asteroid dan cek tabrakan dengan kapal.
-  for (let i = flight.asteroids.length - 1; i >= 0; i--) {
-    const a = flight.asteroids[i];
-    a.y += a.speed * dt;
-    a.rot += a.rotSpeed * dt;
-    if (a.y > 780) {
-      flight.asteroids.splice(i, 1);
-      continue;
-    }
-    const dx = a.x - flight.shipX;
-    const dy = a.y - flight.shipY;
-    const hitR = a.r + 26; // 26 = radius tabrakan kapal
-    if (dx * dx + dy * dy < hitR * hitR) {
-      flight.asteroids.splice(i, 1);
-      state.hull -= ASTEROID_DAMAGE;
-      flight.damaged = true;
-      flight.shake = 0.25;
-      if (fx && typeof fx.sfx === 'function') fx.sfx('hit');
-    }
-  }
-
-  if (state.hull <= 0) {
-    state.hull = 0;
-    return 'crashed';
-  }
-  if (state.fuel <= 0 && flight.progress < 1) {
-    return 'crashed';
-  }
-  if (flight.progress >= 1) {
-    flight.progress = 1;
-    return 'arrived';
-  }
-  return 'flying';
 }
 
-// Apakah penerbangan ini selesai tanpa kerusakan sama sekali?
-export function flightWasClean(flight) {
-  return !flight.damaged;
+// Pantulan tepi sektor: posisi dijepit, komponen kecepatan dibalik x0,8.
+function clampToSector(ship) {
+  var cfg = JR_CONFIG;
+  var r = ship.radius;
+  if (ship.x < r) { ship.x = r; ship.vx = Math.abs(ship.vx) * cfg.EDGE_BOUNCE; }
+  if (ship.x > cfg.WORLD_W - r) { ship.x = cfg.WORLD_W - r; ship.vx = -Math.abs(ship.vx) * cfg.EDGE_BOUNCE; }
+  if (ship.y < r) { ship.y = r; ship.vy = Math.abs(ship.vy) * cfg.EDGE_BOUNCE; }
+  if (ship.y > cfg.WORLD_H - r) { ship.y = cfg.WORLD_H - r; ship.vy = -Math.abs(ship.vy) * cfg.EDGE_BOUNCE; }
 }
