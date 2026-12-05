@@ -1,131 +1,127 @@
-// world.js — Bangunan markas + generator isi planet.
-// Markas Zeta punya 4 bangunan yang bisa didekati pemain. Tiap planet
-// dibangun saat pemain mendarat: batu-batunya diacak dari seed, dengan
-// jarak antar batu minimal 110 px (perbaikan v2) supaya label batu
-// tidak tumpang tindih di layar.
+// world.js — Dunia planet: membangun batu-batu di planet yang sedang
+// dikunjungi, memindai planet baru dengan Radar, dan menghitung jangkauan
+// kapal + BBM. Semua komentar Bahasa Indonesia.
 
-import { PLANETS, ROCK_TIERS } from './config.js';
-import { mulberry32, range, rangeInt, weightedIndex } from './random.js';
+import {
+  PLANETS, LEVEL, FUEL_PER_DISTANCE,
+  SCAN_BASE_COST, SCAN_COST_PER_LEVEL, ROCK_TIERS,
+} from './config.js';
 
-// Ekspor ulang tier batu supaya modul lain bisa mengimpor dari sini.
-export { ROCK_TIERS };
-
-// Empat bangunan markas: id, nama pendek, nama lengkap, posisi,
-// radius interaksi, warna, deskripsi.
-export const BASE_BUILDINGS = [
-  { id: 'radar', short: 'RADAR', name: 'Lab Radar', x: 210, y: 300,
-    r: 95, color: '#38bdf8', desc: 'Pindai planet baru' },
-  { id: 'pad', short: 'LANDASAN', name: 'Landasan Pesawat', x: 640, y: 250,
-    r: 105, color: '#f2c14e', desc: 'Terbang ke planet' },
-  { id: 'market', short: 'PASAR', name: 'Pasar', x: 1050, y: 300,
-    r: 95, color: '#4ade80', desc: 'Jual kristal aman' },
-  { id: 'workshop', short: 'BENGKEL', name: 'Bengkel', x: 640, y: 540,
-    r: 100, color: '#fb923c', desc: 'Upgrade Radar & Kapal' },
-];
-
-// Titik muncul pemain di markas.
-export const BASE_SPAWN = { x: 640, y: 420 };
-
-// Jarak minimum antar pusat batu di satu planet (perbaikan v2).
-export const ROCK_MIN_GAP = 110;
-// Jumlah percobaan posisi acak per batu sebelum mengambil yang terbaik.
-const ROCK_TRIES = 40;
-
-// Bobot tier batu berdasarkan jarak planet: makin jauh, makin besar
-// peluang tier langka. Batu Besi berkurang 6 tiap jarak (minimal 2),
-// Kuarsa +2, Kristal Langka +3, Artefak +2. Inti Bintang hanya muncul
-// bila jarak >= 6, bobotnya 2 + (jarak - 5) * 2.
-export function tierWeights(dist) {
-  const iron = Math.max(2, 55 - (dist - 1) * 6);
-  const quartz = 30 + (dist - 1) * 2;
-  const rare = 10 + (dist - 1) * 3;
-  const artifact = 3 + (dist - 1) * 2;
-  const star = dist >= 6 ? 2 + (dist - 5) * 2 : 0;
-  return [iron, quartz, rare, artifact, star];
-}
-
-// Cari objek planet berdasarkan id (atau undefined bila tidak ada).
+// Cari planet berdasarkan id; null bila tidak dikenal.
 export function planetById(id) {
-  return PLANETS.find((p) => p.id === id);
+  return PLANETS.find((p) => p.id === id) || null;
 }
 
-// Buat satu batu: tier diacak dari bobot jarak planet, posisi diacak
-// di area planet, ukuran membesar mengikuti tier.
-export function makeRock(rng, planet, index) {
-  const tier = weightedIndex(rng, tierWeights(planet.dist));
-  return {
-    id: index,
-    tier,
-    x: range(rng, 90, 1190),
-    y: range(rng, 180, 640),
-    size: rangeInt(rng, 26, 40) + tier * 3,
-    wobble: range(rng, 0, Math.PI * 2),
-    mined: false,
-  };
+// --- Membangun dunia planet ---------------------------------------------------
+
+// Tier batu yang bisa muncul di planet ini. Planet dekat hanya punya tier
+// rendah; makin jauh, makin besar peluang tier langka. Planet jarak >= 9
+// selalu punya minimal satu Inti Bintang (tier 4).
+function tierForPlanet(planet, roll) {
+  const d = planet.distance;
+  if (d >= 9 && roll > 0.92) return 4;
+  if (d >= 7 && roll > 0.88) return 3;
+  if (d >= 5 && roll > 0.82) return 2;
+  if (d >= 3 && roll > 0.55) return 1;
+  if (roll > 0.7) return 1;
+  return 0;
 }
 
-// Jarak Euclidean antara dua titik.
-function jarak(x1, y1, x2, y2) {
-  const dx = x1 - x2;
-  const dy = y1 - y2;
-  return Math.sqrt(dx * dx + dy * dy);
-}
-
-// Pilih posisi untuk batu baru: coba sampai 40 kandidat acak, pilih
-// kandidat yang jarak minimumnya ke batu yang sudah ada paling besar.
-// Bila ada kandidat yang memenuhi jarak minimal 110 px, pakai itu.
-// Kandidat yang terlalu dekat dengan landasan pulang (640,640) ditolak
-// supaya batu tidak menutupi landasan.
-function cariPosisi(rng, batuLama) {
-  let terbaik = null;
-  let skorTerbaik = -1;
-  for (let i = 0; i < ROCK_TRIES; i += 1) {
-    const cx = range(rng, 90, 1190);
-    const cy = range(rng, 180, 640);
-    if (jarak(cx, cy, 640, 640) < 90) continue;
-    let terdekat = Infinity;
-    for (const b of batuLama) {
-      const d = jarak(cx, cy, b.x, b.y);
-      if (d < terdekat) terdekat = d;
-    }
-    if (terdekat >= ROCK_MIN_GAP) return { x: cx, y: cy };
-    if (terdekat > skorTerbaik) {
-      skorTerbaik = terdekat;
-      terbaik = { x: cx, y: cy };
-    }
-  }
-  // Bila semua kandidat ditolak karena landasan, pakai posisi aman jauh
-  // dari landasan sebagai cadangan.
-  return terbaik || { x: 200, y: 250 };
-}
-
-// Bangun isi planet dari seed: 8..12 batu dengan jarak antar batu
-// minimal 110 px. Planet jarak >= 9 dijamin punya minimal satu
-// Inti Bintang (bila tidak ada, ubah batu pertama jadi tier 4).
-export function generatePlanet(planet, seed) {
-  const rng = mulberry32(seed);
-  const jumlah = rangeInt(rng, 8, 12);
+// Bangun dunia planet yang sedang dikunjungi (state.currentPlanet).
+// Mengembalikan { planet, rocks, hazardT, hazardWarn }:
+// rocks = 5..8 batu {tier, x, y, r, mined:false}; hazardT = pewaktu hazard.
+export function buildWorld(state) {
+  const planet = planetById(state.currentPlanet) || PLANETS[0];
+  const count = 5 + Math.floor(Math.random() * 4); // 5..8 batu
   const rocks = [];
-  for (let i = 0; i < jumlah; i += 1) {
-    const batu = makeRock(rng, planet, i);
-    const pos = cariPosisi(rng, rocks);
-    batu.x = pos.x;
-    batu.y = pos.y;
-    rocks.push(batu);
+  // Tanah planet berada di Y sekitar 520..640; batu tersebar di sepanjang itu.
+  for (let i = 0; i < count; i++) {
+    const tier = tierForPlanet(planet, Math.random());
+    rocks.push({
+      tier,
+      x: 90 + Math.random() * 1100,
+      y: 520 + Math.random() * 110,
+      r: 26 + tier * 3,
+      mined: false,
+    });
   }
-  // Jaminan Inti Bintang untuk planet jauh (jarak 9-10).
-  if (planet.dist >= 9 && !rocks.some((b) => b.tier === 4)) {
-    rocks[0].tier = 4;
-    rocks[0].size = 46;
+  // Planet jarak >= 9 dijamin punya Inti Bintang: ubah satu batu acak.
+  if (planet.distance >= 9 && !rocks.some((r) => r.tier === 4)) {
+    const pick = rocks[Math.floor(Math.random() * rocks.length)];
+    pick.tier = 4;
+    pick.r = 38;
   }
   return {
     planet,
     rocks,
-    hazardTimer: 20000,
-    hazardWarn: 0,
-    hazardActive: 0,
-    // Zona landasan pulang di bawah tengah layar.
-    pad: { x: 640, y: 640 },
-    shake: 0,
+    hazardT: 4 + Math.random() * 4, // hazard pertama muncul setelah 4..8 detik
+    hazardWarn: 0, // >0 saat peringatan hazard tampil sebelum menyerang
+    hazardActive: false,
   };
+}
+
+// --- Radar: memindai planet baru ----------------------------------------------
+
+// Biaya pindai saat ini (naik mengikuti level radar).
+export function scanCost(state) {
+  return SCAN_BASE_COST + SCAN_COST_PER_LEVEL * state.radarLevel;
+}
+
+// Pindai satu planet baru. Planet yang bisa ditemukan dibatasi jangkauan
+// radar (level radar L menemukan planet sampai jarak L*2). Bila berhasil,
+// planet langsung masuk daftar discovered dan stats.scans naik.
+// Kembalikan {ok:true, planet} atau {ok:false, reason}.
+export function scanPlanet(state) {
+  const cost = scanCost(state);
+  if (state.credits < cost) {
+    return { ok: false, reason: 'Kredit kurang' };
+  }
+  const reach = LEVEL.radarReach[state.radarLevel - 1];
+  const candidates = PLANETS.filter(
+    (p) => !state.discovered.includes(p.id) && p.distance <= reach,
+  );
+  if (candidates.length === 0) {
+    return { ok: false, reason: 'Tidak ada planet baru dalam jangkauan radar' };
+  }
+  state.credits -= cost;
+  state.stats.scans += 1;
+  const planet = candidates[Math.floor(Math.random() * candidates.length)];
+  state.discovered.push(planet.id);
+  return { ok: true, planet };
+}
+
+// --- Jangkauan kapal & BBM ------------------------------------------------------
+
+// Apakah kapal (level saat ini) bisa mencapai planet ini?
+export function canReach(state, planet) {
+  const reach = LEVEL.range[state.shipLevel - 1];
+  return planet.distance <= reach;
+}
+
+// BBM yang dibutuhkan untuk pulang-pergi ke planet ini.
+export function fuelNeeded(planet) {
+  return planet.distance * FUEL_PER_DISTANCE * 2;
+}
+
+// Jarak terjauh yang masih bisa dicapai pulang-pergi dengan BBM saat ini.
+export function fuelRange(state) {
+  return Math.floor(state.fuel / (FUEL_PER_DISTANCE * 2));
+}
+
+// Apakah BBM cukup untuk pulang-pergi ke planet ini?
+export function hasFuelFor(state, planet) {
+  return state.fuel >= fuelNeeded(planet);
+}
+
+// Daftar planet yang sudah ditemukan dan bisa diterbangi sekarang
+// (dalam jangkauan kapal dan BBM cukup untuk pulang-pergi).
+export function flyablePlanets(state) {
+  return PLANETS.filter(
+    (p) => state.discovered.includes(p.id) && canReach(state, p) && hasFuelFor(state, p),
+  );
+}
+
+// Jumlah tier batu (untuk modul lain yang butuh angka ini).
+export function tierCount() {
+  return ROCK_TIERS.length;
 }

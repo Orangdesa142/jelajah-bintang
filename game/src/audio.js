@@ -1,214 +1,130 @@
-// audio.js — SFX MP3 asli dengan fallback synth WebAudio.
-// File MP3 dipakai sebagai suara utama; bila file gagal dimuat atau
-// gagal diputar, metode itu memakai bunyi synth sebagai gantinya.
-// Semua metode TIDAK BOLEH throw — bila audio gagal, game tetap jalan.
+// audio.js — Efek suara Jelajah Bintang v3.
+// SFX dari game/assets/sfx/*.mp3 (pickup, hit, launch, medal).
+// Bila file gagal dimuat, fallback ke synth WebAudio (oscillator sederhana).
+// "click" hanya synth (tidak ada file-nya). Tanpa musik latar.
+// Semua komentar Bahasa Indonesia.
 
-// Jalur file MP3 (relatif terhadap index.html di game/).
-const SFX_FILES = {
-  hit: 'assets/sfx/hit.mp3',
+// Nama bunyi yang punya file MP3.
+const FILES = {
   pickup: 'assets/sfx/pickup.mp3',
+  hit: 'assets/sfx/hit.mp3',
   launch: 'assets/sfx/launch.mp3',
   medal: 'assets/sfx/medal.mp3',
 };
 
-// Metode mana memakai file MP3 mana (null = synth saja).
-const SFX_MAP = {
-  hit: 'hit',
-  pickup: 'pickup',
-  coin: 'pickup',
-  launch: 'launch',
-  medal: 'medal',
-  secure: 'medal',
-  alarm: null,
-  click: null,
-  crash: null,
-  unlock: null,
-};
+// Jalur relatif dihitung dari game/index.html (bukan dari src/audio.js).
+const BASE = './';
 
 let muted = false;
-let audioCtx = null;      // AudioContext, dibuat saat interaksi pertama
-const cacheAudio = {};    // nama file -> elemen Audio (sekali muat)
-const gagalMuat = {};     // nama file -> true bila file gagal dimuat
-
-// Atur apakah semua bunyi dibisukan.
-export function setMuted(m) {
-  muted = !!m;
+try {
+  muted = typeof localStorage !== 'undefined' && localStorage.getItem('jelajah-bintang-muted') === '1';
+} catch (_err) {
+  muted = false;
 }
 
-// True bila bunyi sedang dibisukan.
-export function isMuted() {
-  return muted;
-}
+let audioCtx = null;
+const players = {};
 
-// Ambil (atau buat) AudioContext. Aman dipanggil sebelum interaksi.
-function ambilContext() {
+// Ambil (atau buat) AudioContext untuk synth fallback — dibuat malas,
+// hanya saat benar-benar dibutuhkan, supaya tidak diblokir autoplay.
+function ctx() {
   if (audioCtx) return audioCtx;
   try {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return null;
     audioCtx = new AC();
     return audioCtx;
-  } catch (err) {
+  } catch (_err) {
     return null;
   }
 }
 
-// Putar satu nada synth: osilator + gain yang meluruh.
-function nada(freq, durasi, tipe, volume, tunda) {
-  if (muted) return;
+// Synth sederhana: satu nada oscillator dengan amplop naik-turun cepat.
+// freq = frekuensi (Hz), dur = durasi (detik), type = bentuk gelombang.
+function beep(freq, dur, type, when) {
+  const ac = ctx();
+  if (!ac) return;
   try {
-    const ctx = ambilContext();
-    if (!ctx) return;
-    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
-    const t0 = ctx.currentTime + (tunda || 0);
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = tipe || 'sine';
+    if (ac.state === 'suspended') ac.resume();
+    const t0 = ac.currentTime + (when || 0);
+    const osc = ac.createOscillator();
+    const gain = ac.createGain();
+    osc.type = type || 'sine';
     osc.frequency.setValueAtTime(freq, t0);
-    gain.gain.setValueAtTime(volume || 0.12, t0);
-    gain.gain.exponentialRampToValueAtTime(0.001, t0 + durasi);
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.exponentialRampToValueAtTime(0.25, t0 + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(ac.destination);
     osc.start(t0);
-    osc.stop(t0 + durasi + 0.05);
-  } catch (err) {
-    // Bunyi gagal — abaikan.
+    osc.stop(t0 + dur + 0.05);
+  } catch (_err) {
+    // Synth gagal: diam saja, jangan jatuhkan game.
   }
 }
 
-// Bunyi noise: buffer acak + filter lowpass, untuk ledakan/gesekan.
-function noise(durasi, volume, frekuensiFilter) {
+// Pola synth per bunyi (dipakai bila file MP3 tidak bisa diputar).
+function synth(name) {
+  if (name === 'pickup') {
+    beep(880, 0.12, 'sine');
+    beep(1318, 0.18, 'sine', 0.08);
+  } else if (name === 'hit') {
+    beep(140, 0.25, 'sawtooth');
+    beep(90, 0.3, 'square', 0.05);
+  } else if (name === 'launch') {
+    beep(220, 0.4, 'sawtooth');
+    beep(440, 0.4, 'sawtooth', 0.15);
+    beep(660, 0.5, 'sawtooth', 0.3);
+  } else if (name === 'medal') {
+    beep(523, 0.18, 'triangle');
+    beep(659, 0.18, 'triangle', 0.15);
+    beep(784, 0.35, 'triangle', 0.3);
+  } else {
+    // click dan lainnya: ketukan pendek.
+    beep(1200, 0.06, 'square');
+  }
+}
+
+// Putar bunyi. Bila bisu, tidak ada suara sama sekali.
+export function sfx(name) {
   if (muted) return;
+  const file = FILES[name];
+  if (!file) {
+    synth(name);
+    return;
+  }
   try {
-    const ctx = ambilContext();
-    if (!ctx) return;
-    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
-    const panjang = Math.floor(ctx.sampleRate * durasi);
-    const buffer = ctx.createBuffer(1, panjang, ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < panjang; i += 1) data[i] = Math.random() * 2 - 1;
-    const sumber = ctx.createBufferSource();
-    sumber.buffer = buffer;
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.value = frekuensiFilter || 1200;
-    const gain = ctx.createGain();
-    gain.gain.setValueAtTime(volume || 0.15, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + durasi);
-    sumber.connect(filter);
-    filter.connect(gain);
-    gain.connect(ctx.destination);
-    sumber.start();
-  } catch (err) {
-    // Bunyi gagal — abaikan.
+    let player = players[name];
+    if (!player) {
+      player = new Audio(BASE + file);
+      player.preload = 'auto';
+      // Bila file rusak/tidak ada, langsung fallback synth saat diminta.
+      player.addEventListener('error', () => { players[name] = null; });
+      players[name] = player;
+    }
+    player.currentTime = 0;
+    const promise = player.play();
+    if (promise && typeof promise.catch === 'function') {
+      // File gagal / autoplay diblokir -> fallback synth.
+      promise.catch(() => synth(name));
+    }
+  } catch (_err) {
+    synth(name);
   }
 }
 
-// Synth per metode (dipakai bila tidak ada MP3 atau MP3 gagal).
-function mainSynth(nama) {
-  switch (nama) {
-    case 'hit':
-      nada(180, 0.12, 'square', 0.10);
-      noise(0.08, 0.08, 900);
-      break;
-    case 'pickup':
-      nada(660, 0.12, 'sine', 0.12);
-      nada(990, 0.18, 'sine', 0.12, 0.08);
-      break;
-    case 'coin':
-      nada(880, 0.1, 'triangle', 0.12);
-      nada(1320, 0.16, 'triangle', 0.12, 0.07);
-      break;
-    case 'launch':
-      noise(0.5, 0.14, 700);
-      nada(120, 0.5, 'sawtooth', 0.08);
-      break;
-    case 'alarm':
-      nada(520, 0.16, 'square', 0.10);
-      nada(520, 0.16, 'square', 0.10, 0.2);
-      break;
-    case 'medal':
-      nada(523, 0.14, 'triangle', 0.12);
-      nada(659, 0.14, 'triangle', 0.12, 0.12);
-      nada(784, 0.24, 'triangle', 0.12, 0.24);
-      break;
-    case 'click':
-      nada(440, 0.06, 'sine', 0.08);
-      break;
-    case 'crash':
-      noise(0.4, 0.18, 500);
-      nada(90, 0.35, 'sawtooth', 0.12);
-      break;
-    case 'secure':
-      nada(392, 0.14, 'triangle', 0.12);
-      nada(523, 0.14, 'triangle', 0.12, 0.1);
-      nada(659, 0.22, 'triangle', 0.12, 0.2);
-      break;
-    case 'unlock':
-      nada(330, 0.1, 'sine', 0.08);
-      nada(495, 0.16, 'sine', 0.08, 0.08);
-      break;
-    default:
-      break;
-  }
-}
-
-// Putar file MP3 sekali muat (cache elemen Audio). Kembalikan true
-// bila pemutaran dimulai, false bila file diketahui gagal / tidak ada.
-function mainMp3(namaFile) {
+// Atur bisu; pilihan disimpan supaya tetap bisu di sesi berikutnya.
+export function setMuted(value) {
+  muted = !!value;
   try {
-    if (gagalMuat[namaFile]) return false;
-    let audio = cacheAudio[namaFile];
-    if (!audio) {
-      audio = new Audio(SFX_FILES[namaFile]);
-      audio.preload = 'auto';
-      audio.addEventListener('error', () => { gagalMuat[namaFile] = true; });
-      cacheAudio[namaFile] = audio;
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem('jelajah-bintang-muted', muted ? '1' : '0');
     }
-    audio.currentTime = 0;
-    const janji = audio.play();
-    if (janji && typeof janji.catch === 'function') {
-      janji.catch(() => { gagalMuat[namaFile] = true; });
-    }
-    return true;
-  } catch (err) {
-    gagalMuat[namaFile] = true;
-    return false;
+  } catch (_err) {
+    // Abaikan bila penyimpanan tidak tersedia.
   }
 }
 
-// Putar satu bunyi: MP3 dulu bila ada pemetaannya, synth bila gagal.
-function mainBunyi(nama) {
-  if (muted) return;
-  try {
-    const file = SFX_MAP[nama];
-    if (file) {
-      if (mainMp3(file)) return;
-    }
-    mainSynth(nama);
-  } catch (err) {
-    // Jangan pernah throw ke game.
-  }
+export function isMuted() {
+  return muted;
 }
-
-// Objek sfx dengan semua metode yang dipanggil main.js.
-// unlock() juga mencoba melanjutkan AudioContext yang tertahan supaya
-// bunyi pertama setelah ketukan tidak tertunda.
-export const sfx = {
-  unlock() {
-    try {
-      const ctx = ambilContext();
-      if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
-      mainSynth('unlock');
-    } catch (err) {}
-  },
-  hit() { mainBunyi('hit'); },
-  pickup() { mainBunyi('pickup'); },
-  coin() { mainBunyi('coin'); },
-  launch() { mainBunyi('launch'); },
-  alarm() { mainBunyi('alarm'); },
-  medal() { mainBunyi('medal'); },
-  click() { mainBunyi('click'); },
-  crash() { mainBunyi('crash'); },
-  secure() { mainBunyi('secure'); },
-};

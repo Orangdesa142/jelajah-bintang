@@ -1,138 +1,119 @@
-// flight.js — Mode terbang + asteroid.
-// Roket melaju dari markas (x=80) ke planet tujuan (x=2600) atau
-// sebaliknya saat pulang. Pemain mengarahkan roket, menghindari
-// asteroid, dan menjaga BBM serta hull tetap hidup.
+// flight.js — Terbang antar planet: kapal melaju melewati hujan asteroid.
+// Pemain menggeser kapal kiri-kanan; tabrakan mengurangi hull, BBM terus
+// berkurang. Sampai bila progres penuh; hancur bila BBM habis atau hull 0.
+// Kristal BELUM DIAMANKAN hanya hilang bila hancur — penanganannya ada di
+// main.js lewat loseUnsecured(). Semua komentar Bahasa Indonesia.
 
-import { FLIGHT_DIST_PX, FLIGHT_MAX_SPEED, FLIGHT_FUEL_PER_SEC, ASTEROID_DAMAGE } from './config.js';
-import { mulberry32, range, rangeInt } from './random.js';
+import { FLIGHT_SECONDS, FUEL_PER_DISTANCE, ASTEROID_DAMAGE } from './config.js';
 
-// Jarak tempuh dunia terbang (px) — dipakai juga render.js.
-export { FLIGHT_DIST_PX };
+// Kecepatan kapal menyamping (piksel/detik) saat digeser pemain.
+export const SHIP_SPEED = 420;
+// Laju muncul asteroid dasar (per detik) di jarak 1; naik dengan jarak.
+export const ASTEROID_BASE_RATE = 0.9;
+// Tambahan laju asteroid per satuan jarak planet.
+export const ASTEROID_RATE_PER_DISTANCE = 0.25;
+// Kecepatan jatuh asteroid (piksel/detik), dasar + naik dengan jarak.
+export const ASTEROID_BASE_SPEED = 160;
+export const ASTEROID_SPEED_PER_DISTANCE = 22;
 
-// Buat penerbangan baru. planetTujuan: objek planet (null bila pulang
-// ke markas). returning: true bila pulang. seed: angka acak.
-export function createFlight(planetTujuan, returning, seed) {
-  const rng = mulberry32(seed);
-  const jumlah = rangeInt(rng, 9, 13);
-  const asteroids = [];
-  for (let i = 0; i < jumlah; i += 1) {
-    asteroids.push({
-      x: range(rng, 500, 2400),
-      y: range(rng, 90, 630),
-      r: range(rng, 18, 42),
-      vx: range(rng, -40, -10),
-      vy: range(rng, -25, 25),
-      rot: range(rng, 0, Math.PI * 2),
-      spin: range(rng, -0.8, 0.8),
-      hit: false,
-    });
-  }
+// Mulai satu penerbangan. direction: 'out' (markas -> planet) atau
+// 'home' (planet -> markas). Mengembalikan objek flight.
+export function startFlight(state, planet, direction) {
+  const dir = direction === 'home' ? 'home' : 'out';
   return {
-    x: 80,
-    y: 360,
-    vx: 0,
-    vy: 0,
+    planet,
+    direction: dir,
+    // Progres 0..1; penuh setelah FLIGHT_SECONDS detik.
     progress: 0,
-    done: false,
-    failed: false,
-    failReason: '',
-    shake: 0,
-    trail: [],
-    asteroids,
-    dest: planetTujuan,
-    returning,
+    // Posisi kapal (x saja yang bergerak; y tetap di bawah layar).
+    // shipY = 520 agar sama dengan kapalY yang digambar render.js.
+    shipX: 640,
+    shipY: 520,
+    asteroids: [], // {x, y, r, speed, rot, rotSpeed}
+    spawnT: 0.5, // pewaktu muncul asteroid berikutnya
+    damaged: false, // true bila kapal sempat tertabrak di penerbangan ini
+    shake: 0, // sisa waktu getar layar
+    // BBM yang harus habis selama satu arah ini (konsisten dengan
+    // fuelNeeded di world.js: jarak * 10 per arah).
+    fuelBurn: (planet.distance * FUEL_PER_DISTANCE) / FLIGHT_SECONDS,
+    time: 0,
   };
 }
 
-// Majukan penerbangan satu frame.
-// flight: objek flight; dt: detik; ax/ay: arah input -1..1;
-// state: state game (BBM & hull dibaca/ditulis di sini);
-// onEvent: dipanggil dengan 'hit', 'fail', atau 'arrive'.
-// Kembalikan 'fail' / 'arrive' bila penerbangan berakhir, selain itu null.
-export function updateFlight(flight, dt, ax, ay, state, onEvent) {
-  // Percepatan dari input + dorongan maju konstan ke arah x.
-  flight.vx += ax * 900 * dt + 260 * dt;
-  flight.vy += ay * 900 * dt;
+// Lanjutkan penerbangan satu frame. input = {x} arah gerak -1..1 (dari
+// keyboard atau joystick). fx (opsional) = { sfx } untuk bunyi tabrakan.
+// Mengembalikan 'arrived' bila sampai, 'crashed' bila BBM habis / hull 0,
+// atau 'flying' bila masih di perjalanan.
+export function updateFlight(dt, flight, state, input, fx) {
+  flight.time += dt;
+  flight.progress += dt / FLIGHT_SECONDS;
+  if (flight.shake > 0) flight.shake -= dt;
 
-  // Redaman kecepatan supaya roket tidak meluncur tanpa kendali.
-  const redam = Math.max(0, 1 - 1.4 * dt);
-  flight.vx *= redam;
-  flight.vy *= redam;
+  // Geser kapal kiri-kanan, dijepit di dalam layar.
+  const dir = (input && typeof input.x === 'number' ? input.x : 0);
+  flight.shipX += dir * SHIP_SPEED * dt;
+  if (flight.shipX < 50) flight.shipX = 50;
+  if (flight.shipX > 1230) flight.shipX = 1230;
 
-  // Batasi kecepatan maks 340 px/detik.
-  const cepat = Math.sqrt(flight.vx * flight.vx + flight.vy * flight.vy);
-  if (cepat > FLIGHT_MAX_SPEED) {
-    flight.vx = (flight.vx / cepat) * FLIGHT_MAX_SPEED;
-    flight.vy = (flight.vy / cepat) * FLIGHT_MAX_SPEED;
+  // BBM berkurang perlahan selama terbang.
+  state.fuel -= flight.fuelBurn * dt;
+  if (state.fuel < 0) state.fuel = 0;
+
+  // Munculkan asteroid dari atas; makin jauh planet, makin banyak & cepat.
+  flight.spawnT -= dt;
+  const rate = ASTEROID_BASE_RATE + ASTEROID_RATE_PER_DISTANCE * flight.planet.distance;
+  if (flight.spawnT <= 0) {
+    flight.spawnT = 1 / rate;
+    const speed = ASTEROID_BASE_SPEED + ASTEROID_SPEED_PER_DISTANCE * flight.planet.distance;
+    // Jangan jatuhkan asteroid tepat di atas kapal — beri celah menghindar.
+    let ax = 40 + Math.random() * 1200;
+    if (Math.abs(ax - flight.shipX) < 70) ax = Math.min(1230, Math.max(40, ax + 160));
+    flight.asteroids.push({
+      x: ax,
+      y: -50,
+      r: 22 + Math.random() * 22,
+      speed: speed * (0.8 + Math.random() * 0.4),
+      rot: Math.random() * Math.PI * 2,
+      rotSpeed: (Math.random() - 0.5) * 2,
+    });
   }
 
-  flight.x += flight.vx * dt;
-  flight.y += flight.vy * dt;
-
-  // Jaga roket tetap di jalur: y 60..660, x minimal 40.
-  if (flight.y < 60) flight.y = 60;
-  if (flight.y > 660) flight.y = 660;
-  if (flight.x < 40) flight.x = 40;
-
-  // Jejak api: titik di belakang roket, hidup 0,35 detik, maks 26 titik.
-  flight.trail.push({ x: flight.x - 34, y: flight.y, life: 0.35, max: 0.35 });
-  if (flight.trail.length > 26) flight.trail.shift();
-  for (const titik of flight.trail) titik.life -= dt;
-  flight.trail = flight.trail.filter((t) => t.life > 0);
-
-  // BBM berkurang 1,6/detik; bila habis, penerbangan gagal.
-  state.fuel -= FLIGHT_FUEL_PER_SEC * dt;
-  if (state.fuel <= 0) {
-    state.fuel = 0;
-    flight.done = true;
-    flight.failed = true;
-    flight.failReason = 'BBM habis di tengah jalan!';
-    if (onEvent) onEvent('fail');
-    return 'fail';
-  }
-
-  // Asteroid bergerak + berputar, memantul di y 50/670. Asteroid yang
-  // melayang keluar dari sisi kiri muncul lagi dari kanan supaya
-  // rintangan tidak pernah habis di tengah perjalanan.
-  for (const ast of flight.asteroids) {
-    ast.x += ast.vx * dt;
-    ast.y += ast.vy * dt;
-    ast.rot += ast.spin * dt;
-    if (ast.x < -60) {
-      ast.x = 2400 + Math.random() * 100;
-      ast.y = 90 + Math.random() * 540;
-      ast.hit = false;
+  // Gerakkan asteroid dan cek tabrakan dengan kapal.
+  for (let i = flight.asteroids.length - 1; i >= 0; i--) {
+    const a = flight.asteroids[i];
+    a.y += a.speed * dt;
+    a.rot += a.rotSpeed * dt;
+    if (a.y > 780) {
+      flight.asteroids.splice(i, 1);
+      continue;
     }
-    if (ast.y < 50) { ast.y = 50; ast.vy = Math.abs(ast.vy); }
-    if (ast.y > 670) { ast.y = 670; ast.vy = -Math.abs(ast.vy); }
-
-    // Tabrakan dengan roket (radius asteroid + 22).
-    if (!ast.hit) {
-      const dx = ast.x - flight.x;
-      const dy = ast.y - flight.y;
-      if (Math.sqrt(dx * dx + dy * dy) < ast.r + 22) {
-        ast.hit = true;
-        state.hull -= ASTEROID_DAMAGE;
-        flight.shake = 0.45;
-        if (onEvent) onEvent('hit');
-        if (state.hull <= 0) {
-          state.hull = 0;
-          flight.done = true;
-          flight.failed = true;
-          flight.failReason = 'Kapal rusak parah oleh asteroid!';
-          if (onEvent) onEvent('fail');
-          return 'fail';
-        }
-      }
+    const dx = a.x - flight.shipX;
+    const dy = a.y - flight.shipY;
+    const hitR = a.r + 26; // 26 = radius tabrakan kapal
+    if (dx * dx + dy * dy < hitR * hitR) {
+      flight.asteroids.splice(i, 1);
+      state.hull -= ASTEROID_DAMAGE;
+      flight.damaged = true;
+      flight.shake = 0.25;
+      if (fx && typeof fx.sfx === 'function') fx.sfx('hit');
     }
   }
 
-  // Progres perjalanan dan ketibaan.
-  flight.progress = Math.min(1, flight.x / FLIGHT_DIST_PX);
-  if (flight.x >= FLIGHT_DIST_PX) {
-    flight.done = true;
-    if (onEvent) onEvent('arrive');
-    return 'arrive';
+  if (state.hull <= 0) {
+    state.hull = 0;
+    return 'crashed';
   }
-  return null;
+  if (state.fuel <= 0 && flight.progress < 1) {
+    return 'crashed';
+  }
+  if (flight.progress >= 1) {
+    flight.progress = 1;
+    return 'arrived';
+  }
+  return 'flying';
+}
+
+// Apakah penerbangan ini selesai tanpa kerusakan sama sekali?
+export function flightWasClean(flight) {
+  return !flight.damaged;
 }

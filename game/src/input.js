@@ -1,177 +1,211 @@
-// input.js — Keyboard, mouse, dan sentuh.
-// Satu objek input mengumpulkan semua masukan: tombol keyboard yang
-// ditekan, klik mouse, joystick virtual di layar sentuh, dan tombol
-// aksi. Koordinat klik selalu dikonversi ke koordinat logis 1280x720.
+// input.js — Keyboard + sentuh untuk Jelajah Bintang v3.
+// Keyboard: WASD/panah gerak, E aksi, Esc keluar/kembali, M atlas.
+// Sentuh: joystick virtual kiri bawah, tombol AKSI kanan bawah, tap langsung.
+// Semua koordinat klik/tap dikonversi ke koordinat logis 1280x720.
+// main.js membaca objek `input` tiap frame. Semua komentar Bahasa Indonesia.
 
 import { VIEW_W, VIEW_H } from './config.js';
 
-// Buat objek input baru dan pasang semua listener ke canvas.
-export function createInput(canvas) {
-  const input = {
-    keys: new Set(),      // kode tombol yang sedang ditekan
-    joy: { x: 0, y: 0, active: false, id: null, sx: 0, sy: 0, ox: 0, oy: 0, t0: 0 },
-    actionHeld: false,    // tombol aksi (sentuh) sedang ditahan
-    touchMode: false,     // true setelah sentuhan pertama
-    clicks: [],           // klik/ketukan frame ini {x, y} (koordinat logis)
-    pressed: new Set(),   // tombol yang baru ditekan frame ini
+// Objek input yang dibaca main.js tiap frame:
+// x, y = arah gerak -1..1 (keyboard atau joystick)
+// action = true hanya pada frame tombol aksi ditekan (edge)
+// actionHeld = true selama tombol aksi ditahan (untuk menambang)
+// tapX, tapY, tapped = tap terakhir (koordinat logis) + flag sekali pakai
+export const input = {
+  x: 0,
+  y: 0,
+  action: false,
+  actionHeld: false,
+  tapX: 0,
+  tapY: 0,
+  tapped: false,
+  escape: false,
+  atlas: false,
+};
+
+// Tombol keyboard yang sedang ditekan.
+const keys = new Set();
+
+// Apakah perangkat ini layar sentuh?
+export function isTouch() {
+  return typeof window !== 'undefined' && 'ontouchstart' in window;
+}
+
+// Konversi koordinat layar (clientX/clientY) ke koordinat logis 1280x720
+// berdasarkan ukuran canvas yang tampil di layar.
+export function toLogical(clientX, clientY, canvas) {
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = VIEW_W / rect.width;
+  const scaleY = VIEW_H / rect.height;
+  return {
+    x: (clientX - rect.left) * scaleX,
+    y: (clientY - rect.top) * scaleY,
   };
+}
 
-  // Konversi clientX/clientY ke koordinat logis kanvas.
-  function keLogis(clientX, clientY) {
-    const rect = canvas.getBoundingClientRect();
-    return {
-      x: ((clientX - rect.left) / rect.width) * VIEW_W,
-      y: ((clientY - rect.top) / rect.height) * VIEW_H,
-    };
+// Ambil tap terakhir lalu bersihkan flag-nya (sekali pakai).
+// Mengembalikan {x, y} atau null bila tidak ada tap baru.
+export function consumeTap() {
+  if (!input.tapped) return null;
+  input.tapped = false;
+  return { x: input.tapX, y: input.tapY };
+}
+
+// Perbarui arah gerak dari keyboard + joystick.
+function refreshDirection(joystick) {
+  let x = 0;
+  let y = 0;
+  if (keys.has('arrowleft') || keys.has('a')) x -= 1;
+  if (keys.has('arrowright') || keys.has('d')) x += 1;
+  if (keys.has('arrowup') || keys.has('w')) y -= 1;
+  if (keys.has('arrowdown') || keys.has('s')) y += 1;
+  if (joystick.active) {
+    x += joystick.dx;
+    y += joystick.dy;
   }
+  // Normalisasi supaya gerak diagonal tidak lebih cepat.
+  const len = Math.hypot(x, y);
+  if (len > 1) {
+    x /= len;
+    y /= len;
+  }
+  input.x = x;
+  input.y = y;
+}
 
-  // --- Keyboard ---
-  const tombolDicegah = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
+// Keadaan joystick virtual: posisi dasar + posisi tuas (offset -1..1).
+const joystick = {
+  active: false,
+  id: null,
+  baseX: 0, // koordinat logis pusat joystick
+  baseY: 0,
+  dx: 0,
+  dy: 0,
+};
+
+// Jari-jari joystick (piksel logis): area sentuh 120px, tuas 48px.
+export const JOYSTICK_RADIUS = 60;
+export const JOYSTICK_KNOB = 48;
+// Tombol AKSI: diameter 96px, pusat di kanan bawah (koordinat logis).
+// Diselaraskan dengan gambarKontrolSentuh di render.js (1170, 600, r 48).
+export const ACTION_BUTTON = { x: VIEW_W - 110, y: 600, r: 48 };
+
+// Apakah sebuah titik logis berada di dalam joystick?
+export function inJoystick(x, y) {
+  const dx = x - joystick.baseX;
+  const dy = y - joystick.baseY;
+  return dx * dx + dy * dy <= JOYSTICK_RADIUS * JOYSTICK_RADIUS;
+}
+
+// Apakah sebuah titik logis berada di dalam tombol AKSI?
+export function inActionButton(x, y) {
+  const dx = x - ACTION_BUTTON.x;
+  const dy = y - ACTION_BUTTON.y;
+  return dx * dx + dy * dy <= ACTION_BUTTON.r * ACTION_BUTTON.r;
+}
+
+// Pasang semua listener ke canvas. Dipanggil sekali dari main.js.
+// onAction = callback saat tombol aksi ditekan (edge), bila main.js butuh.
+export function bindInput(canvas, onAction) {
+  // Posisi awal joystick: kiri bawah layar (selaras render.js: 110, 600).
+  joystick.baseX = 110;
+  joystick.baseY = 600;
+
   window.addEventListener('keydown', (e) => {
-    if (tombolDicegah.includes(e.code)) e.preventDefault();
-    if (!e.repeat) input.pressed.add(e.code);
-    input.keys.add(e.code);
+    const k = e.key.toLowerCase();
+    if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) {
+      e.preventDefault();
+    }
+    if (k === 'e' && !e.repeat) {
+      input.action = true;
+      input.actionHeld = true;
+      if (typeof onAction === 'function') onAction();
+    }
+    if (k === 'escape') input.escape = true;
+    if (k === 'm' && !e.repeat) input.atlas = true;
+    keys.add(k);
+    refreshDirection(joystick);
   });
   window.addEventListener('keyup', (e) => {
-    input.keys.delete(e.code);
+    const k = e.key.toLowerCase();
+    keys.delete(k);
+    if (k === 'e') input.actionHeld = false;
+    refreshDirection(joystick);
   });
-  // Bila jendela kehilangan fokus, bersihkan semua masukan.
   window.addEventListener('blur', () => {
-    input.keys.clear();
-    input.pressed.clear();
-    input.joy.active = false;
-    input.joy.id = null;
-    input.joy.x = 0;
-    input.joy.y = 0;
+    keys.clear();
     input.actionHeld = false;
+    joystick.active = false;
+    joystick.dx = 0;
+    joystick.dy = 0;
+    refreshDirection(joystick);
   });
 
-  // --- Mouse ---
-  canvas.addEventListener('mousedown', (e) => {
-    const p = keLogis(e.clientX, e.clientY);
-    input.clicks.push(p);
+  // Sentuh / mouse: pointer events menangani keduanya.
+  canvas.addEventListener('pointerdown', (e) => {
+    const p = toLogical(e.clientX, e.clientY, canvas);
+    if (inJoystick(p.x, p.y) || (p.x < 260 && p.y > VIEW_H - 260)) {
+      joystick.active = true;
+      joystick.id = e.pointerId;
+      joystick.baseX = p.x < 260 ? p.x : joystick.baseX;
+      joystick.baseY = p.y > VIEW_H - 260 ? p.y : joystick.baseY;
+    } else if (inActionButton(p.x, p.y)) {
+      input.action = true;
+      input.actionHeld = true;
+      if (typeof onAction === 'function') onAction();
+    } else {
+      input.tapX = p.x;
+      input.tapY = p.y;
+      input.tapped = true;
+    }
+    canvas.setPointerCapture(e.pointerId);
   });
-
-  // --- Sentuh ---
-  canvas.addEventListener('touchstart', (e) => {
-    e.preventDefault();
-    input.touchMode = true;
-    for (const t of e.changedTouches) {
-      const p = keLogis(t.clientX, t.clientY);
-      // Sentuhan di SETENGAH KIRI dan belum ada joystick aktif:
-      // mulai joystick virtual di titik itu.
-      if (p.x < 640 && !input.joy.active) {
-        input.joy.active = true;
-        input.joy.id = t.identifier;
-        input.joy.sx = p.x;
-        input.joy.sy = p.y;
-        input.joy.ox = p.x;
-        input.joy.oy = p.y;
-        input.joy.x = 0;
-        input.joy.y = 0;
-        input.joy.t0 = Date.now();
-      } else {
-        // Sentuhan lain: tahan aksi + catat klik.
-        input.actionHeld = true;
-        input.clicks.push(p);
-      }
+  canvas.addEventListener('pointermove', (e) => {
+    if (!joystick.active || e.pointerId !== joystick.id) return;
+    const p = toLogical(e.clientX, e.clientY, canvas);
+    let dx = (p.x - joystick.baseX) / JOYSTICK_RADIUS;
+    let dy = (p.y - joystick.baseY) / JOYSTICK_RADIUS;
+    const len = Math.hypot(dx, dy);
+    if (len > 1) {
+      dx /= len;
+      dy /= len;
     }
-  }, { passive: false });
-
-  canvas.addEventListener('touchmove', (e) => {
-    e.preventDefault();
-    for (const t of e.changedTouches) {
-      if (input.joy.active && t.identifier === input.joy.id) {
-        const p = keLogis(t.clientX, t.clientY);
-        // Simpan posisi terakhir untuk membedakan ketukan vs geseran.
-        input.joy.ox = p.x;
-        input.joy.oy = p.y;
-        // Arah = selisih dari titik awal / 60, dibatasi panjang maks 1.
-        let dx = (p.x - input.joy.sx) / 60;
-        let dy = (p.y - input.joy.sy) / 60;
-        const panjang = Math.sqrt(dx * dx + dy * dy);
-        if (panjang > 1) {
-          dx /= panjang;
-          dy /= panjang;
-        }
-        input.joy.x = dx;
-        input.joy.y = dy;
-      }
+    joystick.dx = dx;
+    joystick.dy = dy;
+    refreshDirection(joystick);
+  });
+  const endPointer = (e) => {
+    if (joystick.active && e.pointerId === joystick.id) {
+      joystick.active = false;
+      joystick.dx = 0;
+      joystick.dy = 0;
+      joystick.baseX = 110;
+      joystick.baseY = 600;
+      refreshDirection(joystick);
     }
-  }, { passive: false });
-
-  function akhiriSentuhan(e) {
-    for (const t of e.changedTouches) {
-      if (input.joy.active && t.identifier === input.joy.id) {
-        // Ketukan: gerakan < 14 px dan durasi < 500 ms -> klik di titik awal.
-        const gerak = Math.sqrt(
-          Math.pow(input.joy.ox - input.joy.sx, 2) +
-          Math.pow(input.joy.oy - input.joy.sy, 2),
-        );
-        // Posisi lepas bisa jadi titik ketukan; pakai posisi terakhir
-        // yang tercatat lewat touchmove bila ada, kalau tidak titik awal.
-        const durasi = Date.now() - input.joy.t0;
-        if (gerak < 14 && durasi < 500) {
-          input.clicks.push({ x: input.joy.sx, y: input.joy.sy });
-        }
-        input.joy.active = false;
-        input.joy.id = null;
-        input.joy.x = 0;
-        input.joy.y = 0;
-      }
-    }
-    input.actionHeld = false;
-  }
-  canvas.addEventListener('touchend', akhiriSentuhan);
-  canvas.addEventListener('touchcancel', akhiriSentuhan);
-
-  // Metode supaya main.js bisa memanggil input.moveVector() dkk.
-  // (Fungsi mandirinya tetap diekspor untuk modul lain.)
-  input.moveVector = () => moveVector(input);
-  input.actionDown = () => actionDown(input);
-  input.consumePressed = (kode) => consumePressed(input, kode);
-  input.endFrame = () => endFrame(input);
+    // Tombol aksi dilepas di mana saja: anggap aksi selesai ditahan.
+    if (input.actionHeld) input.actionHeld = false;
+  };
+  canvas.addEventListener('pointerup', endPointer);
+  canvas.addEventListener('pointercancel', endPointer);
 
   return input;
 }
 
-// Vektor gerak gabungan keyboard (WASD/panah) + joystick,
-// dinormalisasi bila panjang > 1. Kembalikan {x, y} masing-masing -1..1.
-export function moveVector(input) {
-  let x = 0;
-  let y = 0;
-  if (input.keys.has('KeyA') || input.keys.has('ArrowLeft')) x -= 1;
-  if (input.keys.has('KeyD') || input.keys.has('ArrowRight')) x += 1;
-  if (input.keys.has('KeyW') || input.keys.has('ArrowUp')) y -= 1;
-  if (input.keys.has('KeyS') || input.keys.has('ArrowDown')) y += 1;
-  if (input.joy.active) {
-    x += input.joy.x;
-    y += input.joy.y;
-  }
-  const panjang = Math.sqrt(x * x + y * y);
-  if (panjang > 1) {
-    x /= panjang;
-    y /= panjang;
-  }
-  return { x, y };
+// Bersihkan flag sekali-pakai di akhir frame (dipanggil main.js tiap frame).
+export function endFrame() {
+  input.action = false;
+  input.escape = false;
+  input.atlas = false;
 }
 
-// True bila tombol aksi sedang ditekan/ditahan (E atau sentuh).
-export function actionDown(input) {
-  return input.keys.has('KeyE') || input.actionHeld;
-}
-
-// True sekali bila kode ada di pressed (lalu hapus dari pressed).
-export function consumePressed(input, kode) {
-  if (input.pressed.has(kode)) {
-    input.pressed.delete(kode);
-    return true;
-  }
-  return false;
-}
-
-// Kosongkan pressed dan clicks di akhir frame.
-export function endFrame(input) {
-  input.pressed.clear();
-  input.clicks.length = 0;
+// Keadaan joystick saat ini (untuk digambar render.js).
+export function joystickState() {
+  return {
+    active: joystick.active,
+    baseX: joystick.baseX,
+    baseY: joystick.baseY,
+    knobX: joystick.baseX + joystick.dx * JOYSTICK_RADIUS,
+    knobY: joystick.baseY + joystick.dy * JOYSTICK_RADIUS,
+  };
 }

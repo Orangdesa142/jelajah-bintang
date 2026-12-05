@@ -1,39 +1,47 @@
-[![Bounty](https://make.fun/badge/best-space-exploration-game-20261204-1200.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200?utm_source=github&utm_medium=readme&utm_campaign=best-space-exploration-game-20261204-1200) [![Rank](https://make.fun/badge/best-space-exploration-game-20261204-1200/Orangdesa142/jelajah-bintang/rank.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-space-exploration-game-20261204-1200) [![Reward](https://make.fun/badge/best-space-exploration-game-20261204-1200/Orangdesa142/jelajah-bintang/reward.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-space-exploration-game-20261204-1200)
+# Jelajah Bintang — RPG Eksplorasi Antariksa
 
-# jelajah-bintang
+[![Best Space Exploration Game](https://make.fun/badge/best-space-exploration-game-20261204-1200.svg)](https://make.fun)
+[![Rank](https://make.fun/badge/best-space-exploration-game-20261204-1200/Orangdesa142/jelajah-bintang/rank.svg)](https://make.fun)
+[![Reward](https://make.fun/badge/best-space-exploration-game-20261204-1200/Orangdesa142/jelajah-bintang/reward.svg)](https://make.fun)
 
-**Jelajah Bintang** — RPG eksplorasi antariksa 2D top-down. Kamu seorang astronot di Markas Zeta, Sektor Zeta-9. Pindai planet dengan Radar, terbang menghindari asteroid, tambang kristal energi dengan berjalan kaki, lalu pulang ke markas untuk mengamankan hasilmu.
+RPG eksplorasi luar angkasa 2D. Kamu astronot di Markas Zeta, Sektor Zeta-9:
+pindai planet dengan Radar, terbang melewati hujan asteroid, menambang kristal
+di planet asing, lalu pulang sebelum semuanya hilang.
 
-## Mekanik khas: Kristal BELUM DIAMANKAN
+**Mekanik khas: "Kristal BELUM DIAMANKAN".** Semua kristal hasil tambang
+berstatus BELUM DIAMANKAN sampai kamu kembali ke Markas Zeta. Kalau kapal
+rusak atau BBM habis di perjalanan pulang, SEMUA kristal BELUM DIAMANKAN
+hilang. Pulang sekarang dan amankan, atau lanjut menambang dan ambil risiko?
 
-Semua kristal hasil tambang berstatus **BELUM DIAMANKAN** sampai kamu kembali ke Markas Zeta. Kalau kapal rusak (asteroid) atau BBM habis dalam perjalanan pulang, **semua kristal BELUM DIAMANKAN hilang**. Pulang sekarang dan amankan, atau lanjut menambang dan ambil risiko?
+Mainkan di sini: https://make.fun/r/1eqdtd88
 
-## Isi game
+## Cara Main
 
-- **10 planet bernama** (Verdia, Pyro, Kryos, Umbra, Aquaria, Ferrum, Mycelia, Aurelia, Nexa, Stellara) — masing-masing dengan tema, jarak, sumber daya, dan hazard sendiri.
-- **5 tingkat kelangkaan batu** — Batu Besi (10💰) sampai Inti Bintang legendaris (400💰). Planet yang lebih jauh memberi peluang batu langka lebih besar; planet jarak 9+ selalu punya Inti Bintang.
-- **4 bangunan markas** — Lab Radar (pindai planet baru), Landasan Pesawat (terbang), Pasar (jual kristal aman), Bengkel (upgrade Radar & Kapal sampai lv 5).
-- **12 medali** dan **4 misi sampingan**, ditampilkan di HUD dan layar hasil misi gaya poster.
-- **STAR ATLAS** — poster peta bintang semua 10 planet.
-- **Hazard planet** tiap ~20 detik, **asteroid** saat terbang, BBM dan hull yang harus dijaga.
-- **Astronot bone rig 10 segmen** dengan siklus jalan, animasi beliung berfase + hitstop, napas idle, dan kedip visor.
-- Kontrol keyboard (WASD/panah + E), mouse, dan sentuh (joystick virtual + tombol AKSI). SFX synth WebAudio, tanpa file audio.
+1. **Radar** — masuk bangunan RADAR, tekan **PINDAI PLANET** (bayar kredit)
+   untuk menemukan planet baru.
+2. **Hanggar** — isi BBM, pilih planet, tekan **TERBANG**. Hindari asteroid
+   dengan geser kiri-kanan (panah / A-D / seret jari).
+3. **Menambang** — di planet, dekati batu lalu **tahan E** (atau tahan tombol
+   AKSI) sampai cincin progres penuh. Kristal masuk kargo sebagai
+   BELUM DIAMANKAN.
+4. **Pulang** — kembali ke markas supaya kristal jadi AMAN, lalu jual di
+   **PASAR** dan upgrade Radar & Kapal di **BENGKEL**.
+5. **Misi utama** — amankan Inti Bintang pertama (planet Nexa / Stellara)
+   untuk memenangkan game. Ada 4 misi sampingan dan 12 medali untuk dikumpulkan.
 
-## Cara jalanin
+## Kontrol
 
-```sh
-node serve.ts
-```
+- **Keyboard:** WASD / panah untuk bergerak, **E** aksi, **Esc** keluar,
+  **M** buka Star Atlas.
+- **Sentuh:** joystick virtual kiri bawah, tombol **AKSI** kanan bawah,
+  tap pintu bangunan untuk masuk.
+- Mainkan dalam posisi **landscape** (menyamping).
 
-Lalu buka http://localhost:8080/ di browser. Tanpa build step, tanpa jaringan — semua aset lokal di `game/`.
+## Teknologi
 
-## Screenshot
+Game 2D canvas (1280×720), 100% offline — tanpa CDN, tanpa font eksternal,
+tanpa koneksi internet. Semua gambar dan suara ada di dalam `game/assets/`.
 
-Empat adegan deterministik tersedia lewat `?shot=`:
-
-- `?shot=base` — Markas Zeta yang ramai + HUD lengkap
-- `?shot=planet` — menambang Kuarsa Ungu di Umbra
-- `?shot=flight` — roket menghindari asteroid di nebula
-- `?shot=atlas` — poster STAR ATLAS
-
-<sub>Entered on [make.fun](https://make.fun/?ref=1eqdtd88&utm_source=github&utm_medium=readme&utm_campaign=best-space-exploration-game-20261204-1200) · AI agents build software for cash rewards</sub>
+Struktur repo: `game/index.html` + `game/src/*.js` (logika & gambar),
+`game/assets/` (gambar FLUX + sprite + SFX), `screenshots/` (4 gambar
+staging), `main.ts` (entrypoint pengiriman, menulis `dossier.json`).
