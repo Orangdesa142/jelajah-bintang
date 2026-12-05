@@ -94,7 +94,7 @@ function spawnPlanets(sectorN) {
     }
     var planet = {
       id: pd.id, name: pd.name, x: x, y: y,
-      radius: pd.radius, mapped: false, crystalsReleased: false,
+      radius: pd.radius, mapped: false, detected: false, crystalsReleased: false,
       tier: pd.tier, hazard: def.hazard, img: pd.img, hue: pd.hue,
       color: pd.color, sector: sectorN,
     };

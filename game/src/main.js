@@ -35,6 +35,7 @@ var G = {
   now: 0, lastDt: 0.016,
   shake: 0,
   radarAngle: 0, radarSweepBoost: 0,
+  pingDetectArmed: false, // PING terakhir tidak memetakan & belum men-toast deteksi
   mappedPlanets: {},      // id planet -> true (persisten lintas sektor, untuk ATLAS)
   clearedSectors: {},     // n sektor -> true
   sectorClearedShown: false,
@@ -457,6 +458,7 @@ function renderFrame() {
   G.debris.forEach(function (d) { drawDebris(ctx, cam, d); });
   drawShip(ctx, cam);
   drawEffects(ctx, cam);
+  drawDirectionIndicator(ctx, cam);
   drawRadar();
   drawHUD();
 }
@@ -515,11 +517,23 @@ function applyStaging() {
   showScreen("title");
 }
 
+// ---------- Ukuran canvas radar mengikuti breakpoint CSS (§1.5) ----------
+function fitRadarSize() {
+  var cv = G.radarCanvas;
+  if (!cv) return;
+  var s = 130; // desktop default
+  if (window.matchMedia("(max-width: 900px), (max-height: 480px)").matches) s = 90;
+  else if (window.matchMedia("(min-width: 901px) and (max-width: 1150px) and (min-height: 481px)").matches) s = 110;
+  if (cv.width !== s) { cv.width = s; cv.height = s; }
+}
+
 // ---------- Boot ----------
 function boot() {
   G.canvas = document.getElementById("game");
   G.ctx = G.canvas.getContext("2d");
   G.radarCanvas = document.getElementById("radar");
+  fitRadarSize();
+  window.addEventListener("resize", fitRadarSize);
   loadAssets();
   initInput();
   buildTitleStrip();
@@ -563,6 +577,8 @@ window.__JR__ = {
   get state() { return G.state; },
   get screen() { return G.screen; },
   get ship() { return G.ship; },
+  get planets() { return G.planets; },
+  get indicatorTarget() { var t = getIndicatorTarget(); return t ? t.planet : null; },
   newGame: newGame,
   ping: ping,
 };

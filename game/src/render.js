@@ -284,12 +284,102 @@ function drawLabel(ctx, text, x, y, color, size) {
   ctx.restore();
 }
 
+// ---------- Penunjuk arah ke planet terdeteksi-belum-dipetakan (§3) ----------
+// Target = planet detected && !mapped terdekat dari pesawat; null bila tak ada.
+function getIndicatorTarget() {
+  var best = null, bestD = Infinity;
+  for (var i = 0; i < G.planets.length; i++) {
+    var p = G.planets[i];
+    if (!p.detected || p.mapped) continue;
+    var d = Math.hypot(p.x - G.ship.x, p.y - G.ship.y);
+    if (d < bestD) { best = p; bestD = d; }
+  }
+  return best ? { planet: best, dist: bestD } : null;
+}
+
+// Panah mengorbit pesawat (radius 78 px koordinat VIEW 1280x720) menunjuk
+// ke target. Emas + denyut 0,6 dtk bila target di luar layar; hijau tanpa
+// denyut bila di dalam layar; hijau + "· PING!" bila jarak <= 500 px.
+// Hilang total bila tidak ada target atau layar bukan "play".
+function drawDirectionIndicator(ctx, cam) {
+  if (G.screen !== "play") return;
+  var t = getIndicatorTarget();
+  if (!t) return;
+  var p = t.planet;
+  var sx = G.ship.x - cam.x, sy = G.ship.y - cam.y;
+  var theta = Math.atan2(p.y - G.ship.y, p.x - G.ship.x);
+  var tx = p.x - cam.x, ty = p.y - cam.y;
+  var onScreen = tx >= -20 && tx <= JR_CONFIG.VIEW_W + 20 &&
+    ty >= -20 && ty <= JR_CONFIG.VIEW_H + 20;
+  var inPingRange = t.dist <= JR_CONFIG.PING_RADIUS;
+  var color = (onScreen || inPingRange) ? "#39ff88" : "#ffd24d";
+  var pulsing = !onScreen && !inPingRange;
+  var scale = pulsing ? 1 + 0.12 * Math.sin(G.now * Math.PI * 2 / 0.6) : 1;
+  var R = 78; // radius orbit panah dari pesawat
+  var ax = sx + Math.cos(theta) * R;
+  var ay = sy + Math.sin(theta) * R;
+  var ux = Math.cos(theta), uy = Math.sin(theta);
+
+  ctx.save();
+  // Garis bantu putus-putus dari ujung panah, 44 px ke arah target.
+  var tipX = ax + ux * 11 * scale, tipY = ay + uy * 11 * scale;
+  ctx.strokeStyle = color;
+  ctx.globalAlpha = 0.35;
+  ctx.lineWidth = 2;
+  ctx.setLineDash([6, 6]);
+  ctx.beginPath();
+  ctx.moveTo(tipX, tipY);
+  ctx.lineTo(tipX + ux * 44, tipY + uy * 44);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.globalAlpha = 1;
+  // Panah segitiga 22x16 px, ujung menunjuk ke arah theta.
+  ctx.translate(ax, ay);
+  ctx.rotate(theta);
+  ctx.scale(scale, scale);
+  ctx.shadowBlur = 10;
+  ctx.shadowColor = color;
+  ctx.fillStyle = color;
+  ctx.strokeStyle = "rgba(0,0,0,0.6)";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(11, 0);
+  ctx.lineTo(-11, -8);
+  ctx.lineTo(-11, 8);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+
+  // Label jarak, digeser 30 px dari pusat panah ke arah target (di luar panah).
+  // Lebar label diukur dulu: pusat label = 30 px + setengah lebar teks, supaya
+  // teks (pusat di 30 px, textAlign center) tidak menutupi panah — label
+  // "??? · NNN km" selebar ~70 px, jadi offset pusat 30 px saja membuat
+  // setengah label jatuh DI ATAS panah (terverifikasi di screenshot 788x360).
+  var km = Math.round(t.dist * 0.25);
+  var label = "??? · " + km + " km" + (inPingRange ? " · PING!" : "");
+  ctx.save();
+  ctx.font = "bold 13px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  var lw = ctx.measureText(label).width;
+  var lx = ax + ux * (30 + lw / 2), ly = ay + uy * (30 + lw / 2);
+  lx = Math.max(60, Math.min(JR_CONFIG.VIEW_W - 60, lx));
+  ly = Math.max(20, Math.min(JR_CONFIG.VIEW_H - 20, ly));
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = "rgba(5,5,20,0.8)";
+  ctx.strokeText(label, lx, ly);
+  ctx.fillStyle = "#ffffff";
+  ctx.fillText(label, lx, ly);
+  ctx.restore();
+}
+
 // ---------- Radar minimap (canvas kecil kiri atas) ----------
 function drawRadar() {
   var cv = G.radarCanvas;
   if (!cv) return;
   var ctx = cv.getContext("2d");
   var S = cv.width;
+  var k = S / 150; // faktor skala dot (radar 90/110/130 vs desain awal 150)
   var cx = S / 2, cy = S / 2, R = S / 2 - 4;
   ctx.clearRect(0, 0, S, S);
   // Latar radar gelap.
@@ -310,26 +400,26 @@ function drawRadar() {
   var py = function (y) { return y * sy; };
   // Markas (emas).
   ctx.fillStyle = "#ffd24d";
-  ctx.beginPath(); ctx.arc(px(G.base.x), py(G.base.y), 5, 0, Math.PI * 2); ctx.fill();
-  // Planet: abu-abu "???" / merah besar bila sudah dipetakan.
+  ctx.beginPath(); ctx.arc(px(G.base.x), py(G.base.y), 5 * k, 0, Math.PI * 2); ctx.fill();
+  // Planet: abu-abu "???" / cyan bila baru terdeteksi / merah bila sudah dipetakan.
   G.planets.forEach(function (p) {
-    ctx.fillStyle = p.mapped ? "#ff4d4d" : "#9aa3ad";
-    ctx.beginPath(); ctx.arc(px(p.x), py(p.y), p.mapped ? 5 : 3.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = p.mapped ? "#ff4d4d" : p.detected ? "#4dd2ff" : "#9aa3ad";
+    ctx.beginPath(); ctx.arc(px(p.x), py(p.y), p.mapped ? 5 * k : p.detected ? 4 * k : 3.5 * k, 0, Math.PI * 2); ctx.fill();
   });
   // Kristal tersebar (pink kecil).
   ctx.fillStyle = "#ff5df2";
   G.crystals.forEach(function (c) {
-    ctx.fillRect(px(c.x) - 1.5, py(c.y) - 1.5, 3, 3);
+    ctx.fillRect(px(c.x) - 1.5 * k, py(c.y) - 1.5 * k, 3 * k, 3 * k);
   });
   // Asteroid (abu-abu kecil).
   ctx.fillStyle = "#8a8f98";
   G.asteroids.forEach(function (a) {
-    ctx.fillRect(px(a.x) - 1, py(a.y) - 1, 2, 2);
+    ctx.fillRect(px(a.x) - 1 * k, py(a.y) - 1 * k, 2 * k, 2 * k);
   });
   // Tabung energi (hijau).
   ctx.fillStyle = "#4dd2ff";
   G.energyCells.forEach(function (c) {
-    ctx.beginPath(); ctx.arc(px(c.x), py(c.y), 3, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(px(c.x), py(c.y), 3 * k, 0, Math.PI * 2); ctx.fill();
   });
   // Sapuan radar berputar (hijau neon).
   var sa = G.radarAngle;
@@ -349,9 +439,9 @@ function drawRadar() {
   ctx.restore();
   // Pesawat (putih, di tengah blip).
   ctx.fillStyle = "#ffffff";
-  ctx.beginPath(); ctx.arc(px(G.ship.x), py(G.ship.y), 4, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(px(G.ship.x), py(G.ship.y), 4 * k, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = "#ffffff";
-  ctx.beginPath(); ctx.arc(px(G.ship.x), py(G.ship.y), 6.5, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(px(G.ship.x), py(G.ship.y), 6.5 * k, 0, Math.PI * 2); ctx.stroke();
   ctx.restore();
   // Bingkai luar.
   ctx.strokeStyle = "#39ff88";

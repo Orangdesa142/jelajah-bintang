@@ -33,8 +33,12 @@ function ping() {
     if (d <= cfg.PING_RADIUS && d < bestD) { best = p; bestD = d; }
   }
   if (best) {
+    G.pingDetectArmed = false; // PING ini memetakan: toast deteksi tidak boleh menimpa toast pemetaan
     mapPlanet(best);
   } else {
+    // PING ini tidak memetakan: bila gelombangnya menemukan planet (500-900 px),
+    // updateRadarSweep akan men-toast "Sinyal baru terdeteksi" sekali (lihat flag di bawah).
+    G.pingDetectArmed = true;
     showToast("PING... tidak ada planet dalam jangkauan 500 px");
   }
   checkMedals(); // Ahli Radar (100 PING)
@@ -48,6 +52,21 @@ function updateRadarSweep(dt) {
     var w = G.pingWaves[i];
     w.life -= dt;
     w.r += 950 * dt;
+    // Gelombang PING menemukan planet (500-900 px): tandai terdeteksi tapi
+    // tetap belum dipetakan — inilah target panah penunjuk arah (§3.1).
+    for (var j = 0; j < G.planets.length; j++) {
+      var p = G.planets[j];
+      if (p.mapped || p.detected) continue;
+      if (Math.hypot(p.x - w.x, p.y - w.y) <= w.r) {
+        p.detected = true;
+        // Toast sekali per PING, hanya bila PING itu tidak memetakan planet
+        // (deteksi terjadi asinkron ~0,9 dtk setelah ping() kembali).
+        if (G.pingDetectArmed) {
+          G.pingDetectArmed = false;
+          showToast("Sinyal baru terdeteksi — ikuti panah emas!");
+        }
+      }
+    }
     if (w.life <= 0 || w.r > w.maxR) G.pingWaves.splice(i, 1);
   }
 }

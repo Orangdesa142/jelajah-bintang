@@ -16,10 +16,10 @@
 
   /* ============ HUD (hanya saat main) ============ */
   #hud { position: absolute; inset: 0; display: none; pointer-events: none; z-index: 5; }
-  #hud .panel { background: rgba(5, 10, 30, 0.72); border: 1px solid rgba(120, 220, 255, 0.35);
-    border-radius: 10px; padding: 8px 10px; }
-  #radar-wrap { position: absolute; top: 10px; left: 10px; text-align: center; }
-  #radar { width: 150px; height: 150px; display: block; }
+  #hud .panel { background: rgba(5, 10, 30, 0.55); border: 1px solid rgba(120, 220, 255, 0.35);
+    border-radius: 8px; padding: 8px 10px; }
+  #radar-wrap { position: absolute; top: 10px; left: 10px; text-align: center; padding: 6px 8px; }
+  #radar { width: 130px; height: 130px; display: block; }
   #radar-wrap .lbl { font-size: 11px; letter-spacing: 2px; color: #39ff88; font-weight: bold; }
   #bars { position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
     width: min(430px, 34%); text-align: center; }
@@ -32,14 +32,14 @@
   #hud-energy-fill { background: #2a9dff; width: 100%; }
   .bar-row .num { font-size: 12px; font-weight: bold; width: 38px; text-align: left; }
   #stats-right { position: absolute; top: 10px; right: 10px; text-align: right; font-size: 14px;
-    line-height: 1.5; font-weight: bold; min-width: 170px; }
+    line-height: 1.5; font-weight: bold; min-width: 170px; text-shadow: 0 1px 3px #000; }
   #stats-right .score { color: #ffd24d; font-size: 16px; }
-  #unsecured-banner { position: absolute; top: 84px; left: 50%; transform: translateX(-50%);
+  #unsecured-banner { position: absolute; top: 92px; left: 50%; transform: translateX(-50%);
     background: rgba(60, 40, 0, 0.85); border: 1px solid #ffb14d; color: #ffe1a8;
     padding: 6px 14px; border-radius: 8px; font-weight: bold; font-size: 14px; display: none; }
   #unsecured-banner.urgent { animation: blink 0.7s steps(2) infinite; border-color: #ff5d5d; color: #ffb3b3; }
   @keyframes blink { 50% { opacity: 0.45; } }
-  #toast { position: absolute; top: 124px; left: 50%; transform: translateX(-50%);
+  #toast { position: absolute; top: 130px; left: 50%; transform: translateX(-50%);
     background: rgba(5, 10, 30, 0.88); border: 1px solid #39ff88; color: #c8ffd9;
     padding: 8px 18px; border-radius: 8px; font-weight: bold; font-size: 15px; display: none;
     max-width: 80%; text-align: center; }
@@ -64,10 +64,10 @@
   #btn-ping.cooling { opacity: 0.55; }
   #btn-thrust { right: 22px; bottom: 24px; width: 96px; height: 96px; font-size: 15px;
     background: rgba(20, 60, 140, 0.75); border-color: #4da6ff; }
-  #btn-pause { position: absolute; right: 10px; top: 148px; width: 44px; height: 44px; font-size: 18px; border-radius: 10px;
+  #btn-pause { position: absolute; right: 10px; top: 148px; width: 36px; height: 36px; font-size: 18px; border-radius: 10px;
     background: rgba(5,10,30,0.7); border: 1px solid rgba(120,220,255,0.4); color: #eaf6ff;
     pointer-events: auto; cursor: pointer; }
-  #btn-mute { position: absolute; right: 60px; top: 148px; width: 44px; height: 44px; font-size: 18px; border-radius: 10px;
+  #btn-mute { position: absolute; right: 54px; top: 148px; width: 36px; height: 36px; font-size: 18px; border-radius: 10px;
     background: rgba(5,10,30,0.7); border: 1px solid rgba(120,220,255,0.4); color: #eaf6ff;
     pointer-events: auto; cursor: pointer; }
 
@@ -161,16 +161,56 @@
     .btn-row .btn { padding: 10px 20px; }
     pre.stats { margin: 6px 0; line-height: 1.5; }
   }
-  @media (max-width: 700px) {
-    #radar { width: 110px; height: 110px; }
-    #bars { width: 40%; }
-    #stats-right { font-size: 11px; min-width: 120px; }
+  /* A. HP landscape & layar pendek — menangkap 788x360 (wrap 640x360). */
+  @media (max-width: 900px), (max-height: 480px) {
+    #radar { width: 90px; height: 90px; }
+    #hud #radar-wrap { padding: 4px 5px; }
+    #radar-wrap .lbl { font-size: 9px; letter-spacing: 1px; }
+    #hud #bars { width: 280px; padding: 4px 8px; }
+    #bars .sector-name { font-size: 10px; margin-bottom: 2px; line-height: 1.2; }
+    .bar-row { margin: 2px 0; line-height: 1.2; }
+    .bar-row .tag { font-size: 9px; width: 48px; }
+    .bar { height: 10px; }
+    .bar-row .num { font-size: 10px; width: 30px; }
+    #stats-right { font-size: 10px; line-height: 1.35; min-width: 120px; padding: 2px 4px; }
+    #stats-right .score { font-size: 12px; }
+    #unsecured-banner { top: 64px; font-size: 11px; padding: 4px 10px; }
+    #toast { top: 112px; font-size: 11px; padding: 5px 12px; }
+    #btn-pause, #btn-mute { width: 28px; height: 28px; top: 90px; font-size: 14px; }
+    #btn-pause { right: 10px; }
+    #btn-mute { right: 44px; }
+    #joystick { width: 90px; height: 90px; left: 14px; bottom: 14px; }
+    #joy-knob { width: 38px; height: 38px; margin: -19px 0 0 -19px; }
+    #joy-label { bottom: 110px; left: 14px; font-size: 10px; }
+    #btn-ping { width: 64px; height: 64px; right: 94px; bottom: 16px; font-size: 12px; }
+    #btn-thrust { width: 68px; height: 68px; right: 16px; bottom: 16px; font-size: 12px; }
     #hint-desktop { display: none; }
     #atlas-grid { grid-template-columns: repeat(3, 1fr); }
     .atlas-cols { grid-template-columns: 1fr; }
-    #joystick { width: 118px; height: 118px; }
-    #btn-ping { width: 76px; height: 76px; right: 108px; font-size: 13px; }
-    #btn-thrust { width: 80px; height: 80px; font-size: 13px; }
+  }
+  /* B. Tablet / laptop kecil 1024x600 (wrap 1024x576). */
+  @media (min-width: 901px) and (max-width: 1150px) and (min-height: 481px) {
+    #radar { width: 110px; height: 110px; }
+    #hud #radar-wrap { padding: 5px 6px; }
+    #radar-wrap .lbl { font-size: 10px; }
+    #hud #bars { width: 350px; padding: 6px 10px; }
+    #bars .sector-name { font-size: 11px; line-height: 1.2; }
+    .bar { height: 12px; }
+    .bar-row { line-height: 1.2; }
+    .bar-row .tag { font-size: 10px; width: 54px; }
+    .bar-row .num { font-size: 11px; width: 32px; }
+    #stats-right { font-size: 12px; line-height: 1.4; min-width: 150px; padding: 5px 8px; }
+    #stats-right .score { font-size: 14px; }
+    #unsecured-banner { top: 78px; font-size: 13px; }
+    #toast { top: 118px; font-size: 12px; }
+    #btn-pause, #btn-mute { width: 32px; height: 32px; top: 108px; }
+    #btn-pause { right: 10px; }
+    #btn-mute { right: 48px; }
+    #joystick { width: 110px; height: 110px; left: 16px; bottom: 16px; }
+    #joy-knob { width: 46px; height: 46px; margin: -23px 0 0 -23px; }
+    #joy-label { bottom: 132px; left: 16px; font-size: 11px; }
+    #btn-ping { width: 78px; height: 78px; right: 110px; bottom: 18px; font-size: 13px; }
+    #btn-thrust { width: 82px; height: 82px; right: 18px; bottom: 18px; font-size: 13px; }
   }
 </style>
 </head>
@@ -189,7 +229,7 @@
       <div class="bar-row"><span class="tag">LAMBUNG</span><div class="bar"><div id="hud-hull-fill"></div></div><span class="num" id="hud-hull-num">100%</span></div>
       <div class="bar-row"><span class="tag">ENERGI</span><div class="bar"><div id="hud-energy-fill"></div></div><span class="num" id="hud-energy-num">100%</span></div>
     </div>
-    <div id="stats-right" class="panel">
+    <div id="stats-right">
       <div id="hud-crystal-safe">AMAN: 0</div>
       <div id="hud-crystal-unsec">BELUM: 0</div>
       <div id="hud-planet">PLANET 0/3</div>
@@ -200,7 +240,7 @@
     <div id="toast"></div>
     <div id="hint-desktop">W = DORONG · A/D = Putar · Spasi = PING · Shift = BOOST · P = Jeda</div>
     <div id="touch-controls">
-      <div id="joy-label">JOYSTICK: miring = putar, ke depan = dorong</div>
+      <div id="joy-label">gunakan joystick untuk berbelok</div>
       <div id="joystick"><div id="joy-knob"></div></div>
       <button class="touch-btn" id="btn-ping"><span class="ping-label">PING (15 ⚡)</span></button>
       <button class="touch-btn" id="btn-thrust">DORONG</button>

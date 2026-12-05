@@ -75,7 +75,11 @@ function initInput() {
       input.joyX = dx;
       input.joyY = dy;
       input.joyActive = len > 0.25;
-      knob.style.transform = "translate(" + dx * 34 + "px," + dy * 34 + "px)";
+      // Jarak geser knob mengikuti ukuran joystick aktual (90/110/140 px):
+      // radius joystick dikurangi setengah knob dikurangi 2 px, supaya knob
+      // tidak meluber keluar lingkaran di joystick kecil (kolom A: 90 px).
+      var maxT = (r.width / 2) - (knob.offsetWidth / 2) - 2;
+      knob.style.transform = "translate(" + dx * maxT + "px," + dy * maxT + "px)";
     };
     var joyEnd = function () {
       joyId = null;
